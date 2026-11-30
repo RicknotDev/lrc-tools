@@ -97,3 +97,11 @@ class Config:
         config = cls()
         config._update(data)
         return config
+
+
+def load_config(config_file: Path | None = None) -> Config:
+    """Load *config_file*, or the user's config.yaml (written by the TUI) when it is None."""
+    if config_file is None:
+        from lrc_tools.core import CONFIG_FILE
+        config_file = CONFIG_FILE
+    return Config(config_file)

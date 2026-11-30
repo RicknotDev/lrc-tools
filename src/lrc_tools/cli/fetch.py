@@ -15,7 +15,7 @@ from rich.traceback import install as install_traceback
 
 from lrc_tools import __version__
 from lrc_tools.audio import get_audio_files
-from lrc_tools.config import Config
+from lrc_tools.config import load_config
 from lrc_tools.puller import (
     MUTAGEN_AVAILABLE,
     SYNCEDLYRICS_AVAILABLE,
@@ -55,7 +55,7 @@ def main():
     parser.add_argument("--overwrite", action="store_true", help="Overwrite existing .lrc files")
     parser.add_argument("--no-preserve-structure", action="store_true", help="Flatten output dir instead of mirroring audio dir structure")
     parser.add_argument("--plain-only", action="store_true", help="Prefer plain lyrics over synced")
-    parser.add_argument("--config", type=Path, help="Path to config.yaml")
+    parser.add_argument("--config", type=Path, help="Path to config.yaml (default: the lrc-tools config.yaml, if it exists)")
     parser.add_argument("-y", "--yes", action="store_true", help="Download without confirmation prompt")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be downloaded without downloading")
 
@@ -70,10 +70,14 @@ def main():
         console.print(f"[red]Error:[/] audio directory [bold]{audio_dir}[/] does not exist")
         return 1
 
+    if args.config and not args.config.is_file():
+        console.print(f"[red]Error:[/] config file [bold]{args.config}[/] does not exist")
+        return 1
+
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Config(None) gives the built-in defaults; CLI flags override the config file.
-    cfg = Config(args.config).puller
+    # Built-in defaults < config.yaml < CLI flags.
+    cfg = load_config(args.config).puller
     prefer_synced = cfg.prefer_synced and not args.plain_only
     preserve_structure = cfg.preserve_structure and not args.no_preserve_structure
     overwrite = args.overwrite or cfg.overwrite
@@ -121,7 +125,7 @@ def main():
             continue
         songs.append((f, extract_metadata(f)))
 
-    console.print(f"Found [bold]{len(audio_files)}[/] audio files"
+    console.print(f"Found [bold]{len(audio_files)}[/] audio files "
                   f"([dim]{skipped}[/] skipped, [bold]{len(songs)}[/] to fetch)")
 
     if not songs:
@@ -154,14 +158,16 @@ def main():
     with search_progress:
         task = search_progress.add_task("[cyan]Searching lyrics...", total=len(songs))
         with ThreadPoolExecutor(max_workers=search_threads) as executor:
-            futures = {executor.submit(search_song, song, prefer_synced): song for song in songs}
+            futures = {executor.submit(
+                    search_song, song, prefer_synced,
+                    cfg.request_delay, cfg.max_retries, cfg.retry_backoff,
+                ): song for song in songs}
             for future in as_completed(futures):
                 result = future.result()
                 if result["status"] == "found":
                     found_results.append(result)
                 elif result["status"] == "error":
                     errors += 1
-                    not_found += 1
                 else:
                     not_found += 1
                 search_progress.update(task, advance=1,
@@ -170,6 +176,8 @@ def main():
     console.print(f"\nFound lyrics for [bold]{len(found_results)}/{len(songs)}[/] songs")
     if not_found:
         console.print(f"  [yellow]Not found: {not_found}[/]")
+    if errors:
+        console.print(f"  [red]Errors: {errors}[/] [dim](network problems or LRCLIB rate limit; try fewer --search-threads)[/]")
 
     if not found_results:
         console.print("[yellow]Nothing to download.[/]")

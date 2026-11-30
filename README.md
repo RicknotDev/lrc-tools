@@ -83,7 +83,7 @@ Audio files ──→ lrc-fetch ──→ .lrc ──→ lrc-processor ──→
 
 - **Python 3.10+**
 - **ffmpeg / ffprobe** on every platform (audio duration and playback)
-- **playerctl** on Linux only (follows the song playing in Spotify, VLC, mpv…)
+- **playerctl** on Linux only (follows the song playing in Spotify, VLC, mpv…). On macOS Spotify, Music and VLC are followed through AppleScript; on Windows there is no player integration, so you pick the song and it plays locally
 - Optional: **mpv** for local playback in the visualizer (ffplay is used otherwise)
 
 | Platform | System packages |
@@ -157,13 +157,13 @@ The menu fits in 80×24 and the status panel shows the next step. Press `?` for 
 |-----|--------|
 | `f` / `2` | Fetch lyrics |
 | `p` / `3` | Process `.lrc` → `.wlrc` |
-| `v` / `4` | Pick a song and open the visualizer (type to filter) |
+| `v` / `4` | Pick a song and open the visualizer (type to filter, `a` = follow the media player, `d` = delete a song's lyrics) |
 | `c` / `5` | Check lyrics: validate every `.lrc` and repair it (a `.bak` is kept) |
 | `r` | Quick mode: fetch + process |
-| `1`, `6`–`9`, `0` | Setup wizard, download songs, paths, dependencies, settings, delete lyrics |
+| `1`, `6`–`9`, `0` | Setup wizard, download songs (spotdl), paths, dependencies, settings, delete all lyrics |
 | `q` | Quit |
 
-While a task runs, `c` cancels it and `Esc` asks before leaving.
+While a task runs, `c` cancels it and `Esc` asks before leaving. Thread counts and the other options come from `config.yaml` (see [Default paths](#default-paths)).
 
 ### `lrc-fetch`
 
@@ -174,13 +174,15 @@ lrc-fetch --audio-dir ~/Music --output-dir ~/lyrics/raw -y          # download
 
 | Option | Meaning |
 |--------|---------|
-| `--search-threads N`, `--download-threads N` | Parallel workers (default 5) |
-| `--overwrite` | Replace existing `.lrc` files |
+| `--search-threads N`, `--download-threads N` | Parallel workers (default: `config.yaml`, else 5; asked interactively when omitted and not using `-y`) |
+| `--overwrite` | Replace existing `.lrc` files (a `.bak` copy is kept) |
 | `--no-preserve-structure` | Flat output instead of mirroring the music folders |
-| `--plain-only` | Prefer plain lyrics over synced |
+| `--plain-only` | Prefer plain (untimed) lyrics over synced |
 | `--dry-run` | Show what would be downloaded |
 | `-y` | Do not ask for confirmation |
-| `--config FILE` | Read defaults from `config.yaml` |
+| `--config FILE` | Use another `config.yaml` |
+
+Songs whose lyrics can't be found are listed as *not found*; network failures or LRCLIB rate limits are counted as *errors*.
 
 ### `lrc-processor`
 
@@ -190,31 +192,33 @@ lrc-processor --lrc-dir ~/lyrics/raw --audio-dir ~/Music --output-dir ~/lyrics/p
 
 | Option | Meaning |
 |--------|---------|
-| `--wlrc` | Write word-level `.wlrc` |
-| `--max-phrase-duration SEC` / `--min-phrase-duration SEC` | Phrase length limits (2.5 / 0.3) |
-| `--max-words N` | Split phrases longer than N words (8) |
+| `--wlrc` | Write word-level `.wlrc` (one line per word); without it, a phrase-level `.lrc` |
+| `--max-phrase-duration SEC` / `--max-words N` | A line is split when it lasts longer than SEC **and** has more than N words (2.5 / 8) |
+| `--min-phrase-duration SEC` | Lines shorter than this are dropped (0.3) |
 | `--no-split-commas` | Do not split at commas |
-| `--onset-detection` | Use librosa to place words on note onsets |
-| `--no-require-audio` | Also process lyrics without a matching audio file |
-| `--overwrite`, `--quiet`, `--config FILE` | |
+| `--onset-detection` | Place words on note onsets with librosa (needs `--wlrc`, `--audio-dir` and `pip install librosa`); otherwise words are spread evenly |
+| `--no-require-audio` | Also process lyrics without a matching audio file (song length is estimated) |
+| `--overwrite`, `--quiet`, `--config FILE` | Replace existing output, less output, another `config.yaml` |
+
+Audio is matched by file name (`Song.lrc` ↔ `Song.mp3`, anywhere under `--audio-dir`). All output files go straight into `--output-dir`.
 
 ### `lrc-vis`
 
 ```bash
-lrc-vis --lrc-dir ~/lyrics/processed --wlrc                      # follow the media player
-lrc-vis --lrc-dir ~/lyrics/processed --wlrc \
+lrc-vis --lrc-dir ~/lyrics/processed --wlrc                      # follow the media player (Linux/macOS)
+lrc-vis --lrc-dir ~/lyrics/processed \
         --lrc-file ~/lyrics/processed/song.wlrc --audio-dir ~/Music   # play one song locally
 ```
 
 | Option | Meaning |
 |--------|---------|
-| `--font block\|compact` | Font (default from config, `block`) |
-| `--custom-fonts FILE` | JSON file with extra fonts |
+| `--wlrc` | When following the player, look for `.wlrc` files instead of `.lrc` |
+| `--font NAME` | `block` (big letters), `compact` (plain text) or a font from `--custom-fonts` (default from config, `block`) |
+| `--custom-fonts FILE` | JSON file with extra fonts (default: `custom_fonts.json` next to `config.yaml`, if present; the repo's [custom_fonts.json](custom_fonts.json) adds `mini`) |
 | `--refresh-rate SEC` | Redraw interval (0.05) |
 | `--lrc-file FILE` | Show this file instead of matching the player |
-| `--play` / `--no-play` | Force or disable local playback (mpv / ffplay) |
-| `--pin` | Keep `--lrc-file` even if the player changes track |
-| `--config FILE` | Read font and refresh rate from `config.yaml` |
+| `--no-play` | With `--lrc-file` and `--audio-dir` the song plays locally (mpv / ffplay); this follows the media player's position instead |
+| `--config FILE` | Use another `config.yaml` |
 
 ### As a Python library
 
@@ -224,8 +228,8 @@ from lrc_tools.parser import validate_lrc, repair_lrc, offset_timestamps
 from lrc_tools.exporters import export_srt
 
 song = Path("song.lrc")
-if validate_lrc(song):
-    repair_lrc(song, Path("fixed.lrc"))
+if validate_lrc(song):                   # returns the list of problems found
+    repair_lrc(song, Path("fixed.lrc"))   # drops duplicates, sorts lines
 offset_timestamps(song, 2.0, Path("shifted.lrc"))  # +2 seconds
 export_srt(song, Path("song.srt"))
 ```
@@ -242,7 +246,7 @@ Full reference: [docs/api.md](docs/api.md).
 | Processed lyrics | `~/.local/share/lrc-tools/lyrics/processed` | `~/Library/Application Support/lrc-tools/lyrics/processed` | `%LOCALAPPDATA%\lrc-tools\lyrics\processed` |
 | Config | `~/.config/lrc-tools/config.yaml` | `~/Library/Preferences/lrc-tools/config.yaml` | `%APPDATA%\lrc-tools\config.yaml` |
 
-See [docs/configuration.md](docs/configuration.md) for every `config.yaml` option.
+The TUI creates `config.yaml` on first run. Every command reads it automatically (`--config` picks another file) and command-line options win over it. See [docs/configuration.md](docs/configuration.md) for every option.
 
 ---
 
@@ -252,7 +256,7 @@ See [docs/configuration.md](docs/configuration.md) for every `config.yaml` optio
 |---------|-------|
 | LRCLIB rate limits | Many threads can get HTTP 429; lower `--search-threads`. |
 | syncedlyrics | May return unsynced lyrics; check the result. |
-| mpv on Windows | No `AF_UNIX` IPC, so ffplay is used. |
+| Windows | No media player integration: pick a song (or use `--lrc-file`). mpv has no `AF_UNIX` IPC there, so ffplay is used. |
 | ffplay position | Estimated from elapsed time, so it can drift. |
 | Large libraries | 1000+ songs take minutes; try `--dry-run` first. |
 

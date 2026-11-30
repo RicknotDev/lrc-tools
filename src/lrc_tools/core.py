@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from glob import escape as glob_escape
 from pathlib import Path
 from typing import Any
 
@@ -273,20 +274,29 @@ def critical_deps_ok(*, include_tui: bool = False) -> bool:
     )
 
 
+_TOOL_MODULES = {
+    "lrc-fetch": "lrc_tools.cli.fetch",
+    "lrc-processor": "lrc_tools.cli.process",
+    "lrc-vis": "lrc_tools.cli.vis",
+}
+
+
 def tools_installed() -> bool:
-    return (BIN_DIR / "lrc-fetch").is_file() or command_exists("lrc-fetch")
+    # Outside a clone the package is installed already (lrc_tool_cmd can always run it).
+    return repo_root() is None or (BIN_DIR / "lrc-fetch").is_file() or command_exists("lrc-fetch")
 
 
-def lrc_tool_cmd(name: str) -> str:
-    path = shutil.which(name)
+def lrc_tool_cmd(name: str) -> list[str]:
+    """Command that runs one of the CLIs: the installed script, or this Python with -m."""
+    path = _which(name)
     if path:
-        return path
+        return [path]
     local = BIN_DIR / name
     if local.is_file():
-        return str(local)
-    raise FileNotFoundError(
-        f"{name} no está instalado. Usá «Setup» o ejecutá setup.sh (install.ps1 en Windows) desde el repo."
-    )
+        return [str(local)]
+    # The scripts folder is often missing from PATH (pip --user, Windows); the package
+    # itself is importable because this code is running.
+    return [sys.executable, "-m", _TOOL_MODULES[name]]
 
 
 def config_yaml(use_onset: bool = False) -> str:
@@ -418,8 +428,8 @@ def list_subdirs(path: Path) -> list[Path]:
 def config_summary() -> dict[str, str]:
     defaults = {
         "preserve_structure": "true",
-        "search_threads": "4",
-        "download_threads": "4",
+        "search_threads": "5",
+        "download_threads": "5",
         "use_onset_detection": "false",
         "default_font": "block",
     }
@@ -440,8 +450,8 @@ def config_summary() -> dict[str, str]:
     return {
         "_status": "ok",
         "preserve_structure": str(puller.get("preserve_structure", True)).lower(),
-        "search_threads": str(puller.get("search_threads", 4)),
-        "download_threads": str(puller.get("download_threads", 4)),
+        "search_threads": str(puller.get("search_threads", 5)),
+        "download_threads": str(puller.get("download_threads", 5)),
         "use_onset_detection": str(processor.get("use_onset_detection", False)).lower(),
         "default_font": str(visualizer.get("default_font", "block")),
     }
@@ -451,34 +461,33 @@ def is_first_run() -> bool:
     return not STATE_FILE.is_file()
 
 
+def _config_args(state: AppState) -> list[str]:
+    return ["--config", str(state.config)] if state.config.is_file() else []
+
+
 def fetch_cmd(state: AppState) -> list[str]:
+    # Thread counts come from config.yaml (puller.search_threads / download_threads).
     return [
-        lrc_tool_cmd("lrc-fetch"),
+        *lrc_tool_cmd("lrc-fetch"),
         "--audio-dir",
         str(state.music_dir),
         "--output-dir",
         str(state.lyrics_raw),
-        "--config",
-        str(state.config),
-        "--search-threads",
-        "4",
-        "--download-threads",
-        "4",
+        *_config_args(state),
         "-y",
     ]
 
 
 def process_cmd(state: AppState) -> list[str]:
     return [
-        lrc_tool_cmd("lrc-processor"),
+        *lrc_tool_cmd("lrc-processor"),
         "--lrc-dir",
         str(state.lyrics_raw),
         "--audio-dir",
         str(state.music_dir),
         "--output-dir",
         str(state.lyrics_processed),
-        "--config",
-        str(state.config),
+        *_config_args(state),
         "--wlrc",
     ]
 
@@ -507,12 +516,11 @@ def vis_cmd(
     play_audio: bool | None = None,
 ) -> list[str]:
     cmd = [
-        lrc_tool_cmd("lrc-vis"),
+        *lrc_tool_cmd("lrc-vis"),
         "--lrc-dir",
         str(state.lyrics_processed),
         "--wlrc",
-        "--config",
-        str(state.config),
+        *_config_args(state),
         "--audio-dir",
         str(state.music_dir),
     ]
@@ -547,6 +555,11 @@ def delete_track(state: AppState, track_path: Path) -> bool:
         lrc_path = state.lyrics_raw / rel.with_suffix(".lrc")
     except ValueError:
         lrc_path = state.lyrics_raw / track_path.with_suffix(".lrc").name
+
+    if not lrc_path.is_file() and state.lyrics_raw.is_dir():
+        # Processed files may sit in another folder layout than raw ones (raw mirrors
+        # the music folders); fall back to the first raw .lrc with the same name.
+        lrc_path = next(state.lyrics_raw.rglob(f"{glob_escape(track_path.stem)}.lrc"), lrc_path)
 
     if lrc_path.is_file():
         lrc_path.unlink()
