@@ -22,33 +22,19 @@ def get_audio_duration(audio_path: Path) -> float | None:
 
 def find_audio_for_lrc(lrc_path: Path, audio_dir: Path) -> Path | None:
     base_name = lrc_path.stem
-
     for ext in AUDIO_EXTENSIONS:
         audio_path = audio_dir / f"{base_name}{ext}"
         if audio_path.exists():
             return audio_path
-
-    for ext in AUDIO_EXTENSIONS:
-        matches = list(audio_dir.rglob(f"{base_name}{ext}"))
-        if matches:
-            return matches[0]
-
-    for audio_file in audio_dir.rglob("*"):
-        if (audio_file.stem.lower() == base_name.lower() and
-                audio_file.suffix.lower() in [e.lower() for e in AUDIO_EXTENSIONS]):
+    # Anywhere below audio_dir, ignoring case of name and extension.
+    for audio_file in get_audio_files(audio_dir):
+        if audio_file.stem.lower() == base_name.lower():
             return audio_file
-
     return None
 
 
 def get_audio_files(directory: Path) -> list[Path]:
-    audio_files = []
-    for root, _, files in directory.walk():
-        for file in files:
-            path = root / file
-            if path.suffix.lower() in AUDIO_EXTENSIONS:
-                audio_files.append(path)
-    return audio_files
+    return sorted(p for p in directory.rglob("*") if p.suffix.lower() in AUDIO_EXTENSIONS and p.is_file())
 
 
 def find_lrc_for_audio(audio_path: Path, lrc_dir: Path,

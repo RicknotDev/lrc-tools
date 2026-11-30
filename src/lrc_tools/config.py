@@ -1,7 +1,7 @@
 """Configuration management for lrc-tools."""
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 from pathlib import Path
 from typing import Any
 
@@ -56,38 +56,31 @@ class Config:
         if config_file.suffix in ['.yaml', '.yml']:
             if not _HAS_YAML:
                 raise ImportError("PyYAML is required to load .yaml config files")
-            with open(config_file) as f:
+            with open(config_file, encoding="utf-8") as f:
                 data = yaml.safe_load(f)
         elif config_file.suffix == '.json':
-            with open(config_file) as f:
+            with open(config_file, encoding="utf-8") as f:
                 data = json.load(f)
         else:
             raise ValueError(f"Unsupported config file format: {config_file.suffix}")
+        self._update(data or {})
 
-        if 'processor' in data:
-            for key, value in data['processor'].items():
-                if hasattr(self.processor, key):
-                    setattr(self.processor, key, value)
-        if 'visualizer' in data:
-            for key, value in data['visualizer'].items():
-                if hasattr(self.visualizer, key):
-                    setattr(self.visualizer, key, value)
-        if 'puller' in data:
-            for key, value in data['puller'].items():
-                if hasattr(self.puller, key):
-                    setattr(self.puller, key, value)
+    def _update(self, data: dict[str, Any]) -> None:
+        # Unknown sections and keys are ignored so old config files keep working.
+        for section, values in data.items():
+            target = getattr(self, section, None)
+            if is_dataclass(target) and isinstance(values, dict):
+                for key, value in values.items():
+                    if hasattr(target, key):
+                        setattr(target, key, value)
 
     def save(self, config_file: Path):
-        data = {
-            'processor': asdict(self.processor),
-            'visualizer': asdict(self.visualizer),
-            'puller': asdict(self.puller),
-        }
+        data = self.to_dict()
         if config_file.suffix in ['.yaml', '.yml']:
-            with open(config_file, 'w') as f:
+            with open(config_file, 'w', encoding="utf-8") as f:
                 yaml.dump(data, f, default_flow_style=False)
         elif config_file.suffix == '.json':
-            with open(config_file, 'w') as f:
+            with open(config_file, 'w', encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
         else:
             raise ValueError(f"Unsupported config file format: {config_file.suffix}")
@@ -102,16 +95,5 @@ class Config:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> 'Config':
         config = cls()
-        if 'processor' in data:
-            for key, value in data['processor'].items():
-                if hasattr(config.processor, key):
-                    setattr(config.processor, key, value)
-        if 'visualizer' in data:
-            for key, value in data['visualizer'].items():
-                if hasattr(config.visualizer, key):
-                    setattr(config.visualizer, key, value)
-        if 'puller' in data:
-            for key, value in data['puller'].items():
-                if hasattr(config.puller, key):
-                    setattr(config.puller, key, value)
+        config._update(data)
         return config

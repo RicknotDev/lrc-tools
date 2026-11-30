@@ -10,12 +10,13 @@ import sys
 import sysconfig
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from lrc_tools import sysdeps
+from lrc_tools.audio import AUDIO_EXTENSIONS
 
 IS_LINUX = sys.platform.startswith("linux")
 IS_MACOS = sys.platform.startswith("darwin")
@@ -39,13 +40,11 @@ CONFIG_FILE = CONFIG_DIR / "config.yaml"
 STATE_FILE = CONFIG_DIR / ".setup_done"
 BIN_DIR = Path.home() / ".local" / "bin"
 
-AUDIO_EXTENSIONS = {".mp3", ".flac", ".ogg", ".wav", ".m4a", ".opus", ".aac", ".wma"}
 _COUNT_CACHE: dict[tuple[str, str], tuple[float, int]] = {}
 _DEP_CACHE: tuple[float, list[Dependency]] | None = None
 _COUNT_CACHE_TTL = 8.0
 _DEP_CACHE_TTL = 30.0
 _cache_lock = threading.Lock()
-
 
 
 def repo_root() -> Path | None:
@@ -162,35 +161,25 @@ def count_files(directory: Path, pattern: str) -> int:
     )
 
 
+def _which(name: str) -> str | None:
+    path = shutil.which(name)
+    if path or not IS_WINDOWS:
+        return path
+    # pip --user puts scripts in folders that are often missing from PATH on Windows.
+    user_base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Python"
+    for folder in [Path(sysconfig.get_path("scripts")), *user_base.glob("*/Scripts")]:
+        for candidate in (folder / name, folder / f"{name}.exe"):
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
 def command_exists(name: str) -> bool:
-    if shutil.which(name) is not None:
-        return True
-    if IS_WINDOWS:
-        scripts_dir = Path(sysconfig.get_path("scripts"))
-        if (scripts_dir / name).is_file() or (scripts_dir / f"{name}.exe").is_file():
-            return True
-        user_base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Python"
-        for site in user_base.glob("*/Scripts"):
-            if (site / name).is_file() or (site / f"{name}.exe").is_file():
-                return True
-    return False
+    return _which(name) is not None
 
 
 def find_command(name: str) -> str:
-    path = shutil.which(name)
-    if path:
-        return path
-    if IS_WINDOWS:
-        scripts_dir = Path(sysconfig.get_path("scripts"))
-        for candidate in [scripts_dir / name, scripts_dir / f"{name}.exe"]:
-            if candidate.is_file():
-                return str(candidate)
-        user_base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Python"
-        for site in user_base.glob("*/Scripts"):
-            for candidate in [site / name, site / f"{name}.exe"]:
-                if candidate.is_file():
-                    return str(candidate)
-    return name
+    return _which(name) or name
 
 
 def python_importable(module: str) -> bool:
@@ -233,16 +222,18 @@ def scan_dependencies() -> list[Dependency]:
 
     ffmpeg_install_hint, ffmpeg_install_cmd = sysdeps.system_install("ffmpeg")
 
-    # PyYAML is a pip dependency of lrc-tools itself: install it into the running
-    # interpreter, never through the OS package manager (which may target another Python).
-    yaml_hint = f"{' '.join(pip_cmd)} PyYAML (incluido con lrc-tools)"
-    yaml_cmd = pip_cmd + ["PyYAML"]
+    # Python deps (PyYAML included) go into the running interpreter, never through the
+    # OS package manager, which may target another Python.
+    def pip_dep(label: str, module: str, critical: bool, package: str | None = None) -> Dependency:
+        package = package or module
+        return Dependency(label, module, python_importable(module), critical,
+                          f"{' '.join(pip_cmd)} {package}", pip_cmd + [package])
 
     deps = [
         Dependency(
             "playerctl" if IS_LINUX else "playerctl (MPRIS)",
             "playerctl",
-            command_exists("playerctl") if not IS_WINDOWS else False,
+            IS_LINUX and command_exists("playerctl"),
             IS_LINUX,
             playerctl_install_hint,
             playerctl_install_cmd,
@@ -255,46 +246,11 @@ def scan_dependencies() -> list[Dependency]:
             ffmpeg_install_hint,
             ffmpeg_install_cmd,
         ),
-        Dependency(
-            "PyYAML",
-            "yaml",
-            python_importable("yaml"),
-            True,
-            yaml_hint,
-            yaml_cmd,
-        ),
-        Dependency(
-            "mutagen",
-            "mutagen",
-            python_importable("mutagen"),
-            False,
-            f"{' '.join(pip_cmd)} mutagen",
-            pip_cmd + ["mutagen"],
-        ),
-        Dependency(
-            "syncedlyrics",
-            "syncedlyrics",
-            python_importable("syncedlyrics"),
-            False,
-            f"{' '.join(pip_cmd)} syncedlyrics",
-            pip_cmd + ["syncedlyrics"],
-        ),
-        Dependency(
-            "librosa",
-            "librosa",
-            python_importable("librosa"),
-            False,
-            f"{' '.join(pip_cmd)} librosa",
-            pip_cmd + ["librosa"],
-        ),
-        Dependency(
-            "textual (TUI)",
-            "textual",
-            textual_available(),
-            True,
-            f"{' '.join(pip_cmd)} textual",
-            pip_cmd + ["textual"],
-        ),
+        pip_dep("PyYAML", "yaml", True, package="PyYAML"),
+        pip_dep("mutagen", "mutagen", False),
+        pip_dep("syncedlyrics", "syncedlyrics", False),
+        pip_dep("librosa", "librosa", False),
+        pip_dep("textual (TUI)", "textual", True),
         Dependency(
             "spotdl (descargador)",
             "spotdl",
@@ -314,7 +270,6 @@ def critical_deps_ok(*, include_tui: bool = False) -> bool:
         d.present
         for d in scan_dependencies()
         if d.critical and (include_tui or d.key != "textual")
-        and not (d.key == "playerctl" and not IS_LINUX)
     )
 
 
@@ -388,55 +343,16 @@ def run_setup_script(on_line: Callable[[str], None] | None = None) -> int:
     return run_command(["bash", str(setup), "--python", sys.executable], on_line=on_line)
 
 
-def run_command(
-    cmd: list[str],
-    *,
-    stdin_text: str | None = None,
-    on_line: Callable[[str], None] | None = None,
-) -> int:
+def run_command(cmd: list[str], *, on_line: Callable[[str], None] | None = None) -> int:
     try:
-        proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.PIPE if stdin_text else None,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-        )
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     except OSError as e:
         raise FileNotFoundError(f"Command not found: {cmd[0]}") from e
-
-    if stdin_text and proc.stdin:
-        proc.stdin.write(stdin_text)
-        proc.stdin.close()
-
     assert proc.stdout is not None
     for line in proc.stdout:
         if on_line:
             on_line(line.rstrip("\n"))
     return proc.wait()
-
-
-def iter_command(cmd: list[str], *, stdin_text: str | None = None) -> Iterator[str]:
-    try:
-        proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.PIPE if stdin_text else None,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-        )
-    except OSError as e:
-        raise FileNotFoundError(f"Command not found: {cmd[0]}") from e
-
-    if stdin_text and proc.stdin:
-        proc.stdin.write(stdin_text)
-        proc.stdin.close()
-    assert proc.stdout is not None
-    for line in proc.stdout:
-        yield line.rstrip("\n")
-    proc.wait()
 
 
 def normalize_path(path: str | Path) -> Path:

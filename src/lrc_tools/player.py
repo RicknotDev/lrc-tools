@@ -69,16 +69,6 @@ def get_audio_file_info() -> Path | None:
     return None
 
 
-def is_paused() -> bool:
-    status = get_status()
-    return status == "Paused" if status else False
-
-
-def is_playing() -> bool:
-    status = get_status()
-    return status == "Playing" if status else False
-
-
 # ── playerctl (Linux MPRIS) ───────────────────────────────────────────
 
 def _get_position_playerctl() -> float | None:

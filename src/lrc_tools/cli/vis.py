@@ -10,6 +10,7 @@ from rich.text import Text
 from rich.traceback import install as install_traceback
 
 from lrc_tools import __version__
+from lrc_tools.config import Config
 from lrc_tools.fonts import get_font, load_fonts_from_json, register_font
 from lrc_tools.visualizer import run_visualizer
 
@@ -40,7 +41,7 @@ def main():
     parser.add_argument("--lrc-dir", type=Path, required=True, help="Directory containing LRC files")
     parser.add_argument("--audio-dir", type=Path, help="Directory containing audio files")
     parser.add_argument("--wlrc", action="store_true", help="LRC files are word-level (WLRC format)")
-    parser.add_argument("--font", type=str, default="block", help="Font to use (default: block)")
+    parser.add_argument("--font", type=str, default=None, help="Font to use (default: block)")
     parser.add_argument("--custom-fonts", type=Path, help="Path to custom fonts JSON file")
     parser.add_argument("--refresh-rate", type=float, default=None, help="Display refresh rate in seconds (default: 0.05)")
     parser.add_argument("--config", type=Path, help="Path to config.yaml")
@@ -77,7 +78,10 @@ def main():
             if not name.startswith("_"):
                 register_font(name, data)
 
-    font_data = get_font(args.font)
+    cfg = Config(args.config).visualizer
+    font = args.font or cfg.default_font
+    refresh_rate = args.refresh_rate or cfg.refresh_rate
+    font_data = get_font(font)
     pin = args.pin or (args.lrc_file is not None)
     play_audio = args.play or (args.lrc_file is not None and not args.no_play)
 
@@ -87,7 +91,7 @@ def main():
     console.print()
     console.print(Panel(
         f"[bold]LRC directory:[/] {args.lrc_dir}\n"
-        f"[bold]Font:[/] {args.font}\n"
+        f"[bold]Font:[/] {font}\n"
         f"[bold]Audio dir:[/] {args.audio_dir or '[dim](none)[/]'}\n"
         f"[bold]Track:[/] {args.lrc_file.name if args.lrc_file else '[dim]auto (playerctl)[/]'}\n"
         f"[bold]Play audio:[/] {'[green]yes[/]' if play_audio else '[dim]no[/]'}\n"
@@ -99,7 +103,7 @@ def main():
     try:
         return run_visualizer(
             lrc_dir=args.lrc_dir, audio_dir=args.audio_dir, is_wlrc=args.wlrc,
-            font_data=font_data, refresh_rate=args.refresh_rate or 0.05,
+            font_data=font_data, refresh_rate=refresh_rate,
             fixed_lrc=args.lrc_file, pin_track=pin, play_audio=play_audio,
         )
     except KeyboardInterrupt:

@@ -72,16 +72,15 @@ def main():
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    cfg = Config(args.config).puller if args.config else None
+    # Config(None) gives the built-in defaults; CLI flags override the config file.
+    cfg = Config(args.config).puller
+    prefer_synced = cfg.prefer_synced and not args.plain_only
+    preserve_structure = cfg.preserve_structure and not args.no_preserve_structure
+    overwrite = args.overwrite or cfg.overwrite
 
-    prefer_synced = not args.plain_only
-    preserve_structure = not args.no_preserve_structure
-    overwrite = args.overwrite
-
-    def prompt_threads(label, value, config_value):
+    def prompt_threads(label, value, default_val):
         if value is not None:
             return max(1, value)
-        default_val = config_value if config_value else 5
         # Never block on a prompt when running non-interactively (cron, pipes, CI) or with -y.
         if args.yes or not sys.stdin.isatty():
             return default_val
@@ -91,19 +90,8 @@ def main():
             console.print("\n[yellow]Cancelled[/]")
             sys.exit(0)
 
-    search_threads = prompt_threads(
-        "Search", args.search_threads, cfg.search_threads if cfg else None
-    )
-    download_threads = prompt_threads(
-        "Download", args.download_threads, cfg.download_threads if cfg else None
-    )
-
-    if cfg and not args.overwrite:
-        overwrite = cfg.overwrite
-    if cfg and not args.no_preserve_structure:
-        preserve_structure = cfg.preserve_structure
-    if cfg and not args.plain_only:
-        prefer_synced = cfg.prefer_synced
+    search_threads = prompt_threads("Search", args.search_threads, cfg.search_threads or 5)
+    download_threads = prompt_threads("Download", args.download_threads, cfg.download_threads or 5)
 
     info = Table.grid(padding=(0, 2))
     info.add_column(style="bold cyan")
@@ -140,16 +128,15 @@ def main():
         console.print("[yellow]Nothing to do.[/]")
         return 0
 
-    if songs:
-        sample = Table(title="Sample metadata", box=None)
-        sample.add_column("#", style="dim")
-        sample.add_column("Artist", style="cyan")
-        sample.add_column("Title", style="white")
-        for i, (_fp, meta) in enumerate(songs[:5], 1):
-            sample.add_row(str(i), meta.get("artist") or "(no artist)", meta.get("title") or "?")
-        if len(songs) > 5:
-            sample.add_row("...", f"and {len(songs) - 5} more", "")
-        console.print(sample)
+    sample = Table(title="Sample metadata", box=None)
+    sample.add_column("#", style="dim")
+    sample.add_column("Artist", style="cyan")
+    sample.add_column("Title", style="white")
+    for i, (_fp, meta) in enumerate(songs[:5], 1):
+        sample.add_row(str(i), meta.get("artist") or "(no artist)", meta.get("title") or "?")
+    if len(songs) > 5:
+        sample.add_row("...", f"and {len(songs) - 5} more", "")
+    console.print(sample)
 
     found_results = []
     not_found = 0

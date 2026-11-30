@@ -64,27 +64,6 @@ def get_font(name: str = 'block') -> dict[str, list[str]]:
     return FONTS.get(name, BLOCK_LETTERS)
 
 
-def render_text(text: str, font_name: str = 'block') -> list[str]:
-    font = get_font(font_name)
-    text = text.upper()
-    height = len(font.get('A', ['']))
-    lines = ['' for _ in range(height)]
-    for char in text:
-        mapped = FALLBACK_CHARS.get(char, char)
-        if mapped in font:
-            char_lines = font[mapped]
-            for i in range(height):
-                if i < len(char_lines):
-                    lines[i] += char_lines[i] + ' '
-                else:
-                    lines[i] += ' ' * (len(char_lines[0]) + 1)
-        else:
-            space_width = len(font.get(' ', ['    '])[0])
-            for i in range(height):
-                lines[i] += ' ' * (space_width + 1)
-    return lines
-
-
 def load_fonts_from_json(json_path: Path) -> dict[str, dict[str, list[str]]]:
     with open(json_path, encoding='utf-8') as f:
         return json.load(f)
