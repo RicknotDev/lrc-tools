@@ -12,7 +12,7 @@ Fetch, process, and visualize synced lyrics (`.lrc`) from your terminal.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/RicknotDev/lrc-tools/ci.yml?branch=main&label=CI)](https://github.com/RicknotDev/lrc-tools/actions)
 [![Release](https://img.shields.io/github/v/release/RicknotDev/lrc-tools)](https://github.com/RicknotDev/lrc-tools/releases/latest)
-[![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-linux%20%7C%20macOS%20%7C%20windows-informational)](#)
 
@@ -21,9 +21,11 @@ Fetch, process, and visualize synced lyrics (`.lrc`) from your terminal.
 ## Try it now
 
 ```bash
-pip install "lrc-tools[full] @ git+https://github.com/RicknotDev/lrc-tools.git"
+pip install "lrc-tools[fetch,tui] @ git+https://github.com/RicknotDev/lrc-tools.git"
 lrc-tools
 ```
+
+Getting `externally-managed-environment` or `requires a different Python`? Use the [install scripts](#install-scripts-recommended) below: they pick a suitable Python and set up an isolated environment for you.
 
 No Python? Grab a standalone binary from the [latest release](https://github.com/RicknotDev/lrc-tools/releases/latest).
 
@@ -49,7 +51,7 @@ Everything is also available through the interactive TUI: `lrc-tools` opens a me
 
 ### Requirements
 
-- **Python 3.12+**
+- **Python 3.10+**
 - **ffmpeg / ffprobe** (all platforms — used for audio analysis and playback)
 - **playerctl** (Linux only — used for MPRIS media player integration)
 
@@ -60,7 +62,10 @@ lrc-tools is not published on PyPI; install it straight from this repository:
 ```bash
 pip install "lrc-tools @ git+https://github.com/RicknotDev/lrc-tools.git"
 
-# With optional heavy deps (mutagen, librosa, textual):
+# Recommended extras: lyrics fetching (mutagen, syncedlyrics) + TUI (textual):
+pip install "lrc-tools[fetch,tui] @ git+https://github.com/RicknotDev/lrc-tools.git"
+
+# Everything, including librosa onset detection (heavy: pulls numba/llvmlite):
 pip install "lrc-tools[full] @ git+https://github.com/RicknotDev/lrc-tools.git"
 
 # A specific version:
@@ -71,7 +76,7 @@ pip install "lrc-tools[full] @ git+https://github.com/RicknotDev/lrc-tools.git@v
 >
 > **Note:** If `lrc-tools` commands are not found after `pip install --user`, the Python `Scripts` directory is not in your PATH. The install script (`install.ps1`) adds it automatically. Otherwise run:
 > ```powershell
-> $scripts = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+> $scripts = py -3 -c "import os, sysconfig; print(sysconfig.get_path('scripts', os.name + '_user'))"
 > $env:Path += ";$scripts"
 > [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$scripts", "User")
 > ```
@@ -91,17 +96,43 @@ Download a standalone executable from the [Releases page](https://github.com/Ric
 Each release ships `lrc-tools`, `lrc-fetch`, `lrc-processor` and `lrc-vis` for Linux (x86_64), macOS (Apple Silicon) and Windows (x86_64).
 On Linux/macOS make it executable first: `chmod +x lrc-tools-linux-x86_64`.
 
-### Linux — install script
+### Install scripts (recommended)
+
+The scripts find a Python 3.10+ interpreter and choose where to install:
+
+- inside the active virtualenv / conda env, if there is one;
+- otherwise, when the system Python is "externally managed" (PEP 668: Debian, Ubuntu, Fedora, Arch, Homebrew…), with `pipx` if available, or in a private venv at `~/.local/share/lrc-tools/venv` with the commands linked into `~/.local/bin`;
+- otherwise with `pip --user`.
+
+**Linux / macOS / WSL**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/RicknotDev/lrc-tools/main/install.sh | bash
+
+# Options go after `bash -s --`:
+curl -fsSL https://raw.githubusercontent.com/RicknotDev/lrc-tools/main/install.sh | bash -s -- --full
 ```
 
-### Windows — install script
+**Windows (PowerShell)**
 
 ```powershell
-iwr -Uri https://raw.githubusercontent.com/RicknotDev/lrc-tools/main/install.ps1 | iex
+iwr -useb https://raw.githubusercontent.com/RicknotDev/lrc-tools/main/install.ps1 | iex
 ```
+
+Windows needs [git](https://git-scm.com/download/win) for the one-liner (`winget install Git.Git`). The script uses the `py` launcher when available and adds the Python user `Scripts` folder to your PATH.
+
+**From a clone** (editable install, handy for development):
+
+```bash
+./setup.sh                 # or: bash install.sh
+./setup.sh --full          # include librosa
+./setup.sh --minimal       # base dependencies only
+```
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1 -Full
+```
+
+You can also run the tools from a clone without installing anything: `python lrc-tools`, `python lrc-fetch`, `python lrc-processor`, `python lrc-vis` (dependencies must be importable).
 
 ---
 
@@ -308,7 +339,7 @@ pip install -e ".[full]"
 python -m unittest discover -s tests
 ```
 
-91 tests covering parser, exporters, splitter, puller, CLI, and utilities.
+Tests cover the parser, exporters, splitter, puller, CLI, TUI, and platform helpers; CI runs them on Linux, macOS and Windows with Python 3.10–3.13.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 

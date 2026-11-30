@@ -2,6 +2,37 @@
 
 Common issues and fixes for `lrc-tools`.
 
+## `error: externally-managed-environment`
+
+**Symptom:** `pip install` refuses to run (PEP 668). Happens with the system Python on Debian/Ubuntu, Fedora, Arch and with Homebrew's Python on macOS.
+
+**Fix:** use the install script, which installs into an isolated environment instead of the system Python:
+```bash
+curl -fsSL https://raw.githubusercontent.com/RicknotDev/lrc-tools/main/install.sh | bash
+```
+Or do it yourself with `pipx install "lrc-tools[fetch,tui] @ git+https://github.com/RicknotDev/lrc-tools.git"`, or inside a virtualenv.
+
+## `requires a different Python` / `No matching distribution found`
+
+**Symptom:** pip says the package needs a newer Python.
+
+**Fix:** lrc-tools needs Python 3.10 or newer. Check with `python3 --version` (Windows: `py -3 --version`).
+- macOS: `brew install python`
+- Ubuntu 20.04 or older: install a newer Python (e.g. from the deadsnakes PPA) and pass it to the script: `bash install.sh --python python3.11`
+- Windows: `winget install Python.Python.3.12`
+
+## `Can not perform a '--user' install`
+
+**Symptom:** pip complains about `--user` inside a virtualenv. Run `pip install` without `--user` there, or use `bash install.sh`, which detects the venv.
+
+## Installing `[full]` fails while building `llvmlite` / `numba`
+
+`[full]` includes librosa, which depends on numba/llvmlite. Those have no prebuilt wheels for every Python version and platform. Install the recommended extras instead, `lrc-tools[fetch,tui]` (the install scripts' default); everything works except onset detection, which falls back to evenly distributed timestamps.
+
+## A dependency "install" in the TUI fails with a sudo error
+
+The TUI runs system installs with `sudo -n` so it never stops to ask for a password. If your sudo needs one, run the command shown under the dependency in a normal terminal.
+
 ## `playerctl` not found
 
 **Symptom:** The visualizer cannot detect the active player.
@@ -114,7 +145,7 @@ python3 -m venv .venv && source .venv/bin/activate && pip install "lrc-tools @ g
 - The visualizer auto-detects Music.app and Spotify via AppleScript (no `playerctl` needed).
 - Install dependencies: `brew install ffmpeg mpv`
 - If auto-detection doesn't work, use `lrc-vis` with `--lrc-file` and `--play` + mpv.
-- On Apple Silicon, ensure you're using the ARM64 build of Python (`python --version` should show 3.12+).
+- On Apple Silicon, ensure you're using the ARM64 build of Python (`python --version` should show 3.10+).
 
 ## Still stuck?
 

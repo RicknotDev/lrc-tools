@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from lrc_tools import sysdeps
+
 IS_LINUX = sys.platform.startswith("linux")
 IS_MACOS = sys.platform.startswith("darwin")
 IS_WINDOWS = sys.platform.startswith("win")
@@ -44,11 +46,6 @@ _COUNT_CACHE_TTL = 8.0
 _DEP_CACHE_TTL = 30.0
 _cache_lock = threading.Lock()
 
-_PEP_668 = (
-    hasattr(sysconfig, "get_default_scheme")
-    and "deb_system" in sysconfig.get_default_scheme()
-)
-_PIP_EXTRA = ["--break-system-packages"] if _PEP_668 else []
 
 
 def repo_root() -> Path | None:
@@ -223,37 +220,23 @@ def scan_dependencies() -> list[Dependency]:
     spotdl_install_cmd = (
         ["pipx", "install", "spotdl"] if command_exists("pipx") else None
     )
-    pip_cmd = [sys.executable, "-m", "pip", "install"] + _PIP_EXTRA
+    pip_cmd = sysdeps.pip_install_cmd()
 
     if IS_LINUX:
-        playerctl_install_hint = "sudo pacman -S playerctl  # or: brew install playerctl"
-        playerctl_install_cmd = ["sudo", "pacman", "-S", "--needed", "playerctl"]
+        playerctl_install_hint, playerctl_install_cmd = sysdeps.system_install("playerctl")
     elif IS_MACOS:
-        playerctl_install_hint = "brew install playerctl"
-        playerctl_install_cmd = ["brew", "install", "playerctl"]
+        playerctl_install_hint = "No hace falta en macOS (se usa AppleScript con Music/Spotify)"
+        playerctl_install_cmd = None
     else:
-        playerctl_install_hint = "Not available on Windows"
+        playerctl_install_hint = "No disponible en Windows"
         playerctl_install_cmd = None
 
-    if IS_WINDOWS:
-        ffmpeg_install_hint = "choco install ffmpeg  # or: winget install ffmpeg"
-        ffmpeg_install_cmd = ["choco", "install", "-y", "ffmpeg"]
-    elif IS_MACOS:
-        ffmpeg_install_hint = "brew install ffmpeg"
-        ffmpeg_install_cmd = ["brew", "install", "ffmpeg"]
-    else:
-        ffmpeg_install_hint = "sudo pacman -S ffmpeg  # or: sudo apt install ffmpeg"
-        ffmpeg_install_cmd = ["sudo", "pacman", "-S", "--needed", "ffmpeg"]
+    ffmpeg_install_hint, ffmpeg_install_cmd = sysdeps.system_install("ffmpeg")
 
-    if IS_WINDOWS:
-        yaml_hint = "pip install PyYAML (included with lrc-tools)"
-        yaml_cmd = pip_cmd + ["PyYAML"]
-    elif IS_MACOS:
-        yaml_hint = "pip install PyYAML (included with lrc-tools)"
-        yaml_cmd = pip_cmd + ["PyYAML"]
-    else:
-        yaml_hint = "sudo pacman -S python-pyyaml"
-        yaml_cmd = ["sudo", "pacman", "-S", "--needed", "python-pyyaml"]
+    # PyYAML is a pip dependency of lrc-tools itself: install it into the running
+    # interpreter, never through the OS package manager (which may target another Python).
+    yaml_hint = f"{' '.join(pip_cmd)} PyYAML (incluido con lrc-tools)"
+    yaml_cmd = pip_cmd + ["PyYAML"]
 
     deps = [
         Dependency(
@@ -347,7 +330,7 @@ def lrc_tool_cmd(name: str) -> str:
     if local.is_file():
         return str(local)
     raise FileNotFoundError(
-        f"{name} no está instalado. Usá «Setup» o ejecutá setup.sh desde el repo."
+        f"{name} no está instalado. Usá «Setup» o ejecutá setup.sh (install.ps1 en Windows) desde el repo."
     )
 
 
@@ -392,9 +375,17 @@ def ensure_config(use_onset: bool | None = None) -> None:
 def run_setup_script(on_line: Callable[[str], None] | None = None) -> int:
     root = repo_root()
     if not root:
-        raise FileNotFoundError("No se encontró setup.sh (definí LRC_TOOLS_REPO).")
+        raise FileNotFoundError("No se encontró el repo de lrc-tools (definí LRC_TOOLS_REPO).")
+    if IS_WINDOWS:
+        ps = shutil.which("pwsh") or shutil.which("powershell") or "powershell"
+        script = root / "install.ps1"
+        return run_command(
+            [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
+             "-Python", sys.executable],
+            on_line=on_line,
+        )
     setup = root / "setup.sh"
-    return run_command(["bash", str(setup)], on_line=on_line)
+    return run_command(["bash", str(setup), "--python", sys.executable], on_line=on_line)
 
 
 def run_command(

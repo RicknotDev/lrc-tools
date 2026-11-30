@@ -41,20 +41,14 @@ def print_missing_optional(
         message += f" — needed for {description}."
     print(message, file=sys.stderr)
     print(f"  Install it with: {install_hint}", file=sys.stderr)
-    _IS_MACOS = sys.platform == "darwin"
-    _IS_LINUX = sys.platform.startswith("linux")
-    pkg_map = {
-        "textual": "python-textual",
-        "librosa": "python-librosa",
-        "mutagen": "python-mutagen",
-        "syncedlyrics": "python-syncedlyrics",
-    }
-    pkg = pkg_map.get(package_name)
-    if pkg:
-        if _IS_MACOS:
-            print(f"  Or: brew install {package_name}", file=sys.stderr)
-        elif _IS_LINUX:
-            print(f"  Or: sudo pacman -S {pkg}", file=sys.stderr)
+    # Distro packages exist only for some of these, mostly on Arch (some in the AUR).
+    if sys.platform.startswith("linux"):
+        from lrc_tools.sysdeps import package_manager
+
+        pm = package_manager()
+        arch_pkgs = {"textual": "python-textual", "librosa": "python-librosa", "mutagen": "python-mutagen"}
+        if pm and pm.name == "pacman" and package_name in arch_pkgs:
+            print(f"  Or: sudo pacman -S {arch_pkgs[package_name]}", file=sys.stderr)
 
 
 def check_optional(
