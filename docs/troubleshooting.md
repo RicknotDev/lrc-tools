@@ -103,6 +103,16 @@ Use `--lrc-file` to pin a specific file:
 lrc-vis --lrc-dir ./out --wlrc --lrc-file ./out/song.wlrc
 ```
 
+## `AudioProviderError: YT-DLP download error` when downloading songs
+
+spotdl uses yt-dlp to get the audio from YouTube. This error usually means:
+
+- **Deno is missing.** yt-dlp needs a JavaScript runtime for YouTube. Run `spotdl --download-deno` (the TUI does it for you).
+- **spotdl / yt-dlp are outdated.** YouTube changes often. Update with `pipx runpip spotdl install -U spotdl yt-dlp` (or `python -m pip install -U spotdl yt-dlp`). The TUI updates and retries once on failure.
+- **YouTube is blocking you.** Try later, another network or VPN, or pass cookies with `spotdl --cookie-file cookies.txt`.
+
+The TUI also falls back from YouTube Music to plain YouTube (`--audio youtube-music youtube`).
+
 ## Command not found after install
 
 **Fix:** Add the Python scripts directory to your shell `PATH`.

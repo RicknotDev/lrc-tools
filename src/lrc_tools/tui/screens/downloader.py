@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import os
 
+from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
 from textual.screen import Screen
@@ -21,6 +23,7 @@ class DownloaderScreen(Screen):
     def __init__(self, state: core.AppState) -> None:
         super().__init__()
         self.state = state
+        self._output: list[str] = []
 
     def compose(self):
         yield Header()
@@ -65,6 +68,14 @@ class DownloaderScreen(Screen):
                 return
             log.write("[green]\u2713 spotdl instalado[/]\n")
 
+        spotdl = core.find_command("spotdl")
+        if core.spotdl_needs_ffmpeg():
+            log.write("[yellow]ffmpeg no encontrado — descargándolo con spotdl…[/]")
+            await self._stream_cmd(log, [[spotdl, "--download-ffmpeg"]])
+        if core.spotdl_needs_deno():
+            log.write("[yellow]Deno no encontrado (YouTube lo necesita) — descargándolo con spotdl…[/]")
+            await self._stream_cmd(log, [[spotdl, "--download-deno"]])
+
         destination = core.download_music_dir()
         destination.mkdir(parents=True, exist_ok=True)
         self.state.music_dir = destination
@@ -77,14 +88,20 @@ class DownloaderScreen(Screen):
             return
 
         log.write(f"[bold]Descargando en[/] {destination}")
-        log.write(f"[dim]{' '.join(cmd)}[/]\n")
-
-        ok = await self._stream_cmd(log, [cmd])
+        ok = await self._stream_cmd(log, [cmd]) and not core.spotdl_output_failed(self._output)
+        if not ok:
+            log.write("\n[yellow]Falló la descarga — actualizando spotdl y yt-dlp y reintentando…[/]")
+            if await self._stream_cmd(log, core.spotdl_upgrade_cmds()):
+                ok = await self._stream_cmd(log, [cmd]) and not core.spotdl_output_failed(self._output)
         if ok:
             log.write("\n[green]\u2713 Descarga completada[/]")
             self.app.notify("Canción descargada en ~/Music")
         else:
             log.write("\n[red]\u2717 La descarga falló[/]")
+            log.write(
+                "[dim]Si sigue fallando: YouTube puede estar bloqueando tu conexión. "
+                "Probá más tarde, con otra red/VPN, o pasale cookies a spotdl con --cookie-file.[/]"
+            )
             self.app.notify("La descarga falló", severity="error")
 
     def _spotdl_install_cmds(self) -> list[list[str]]:
@@ -95,23 +112,29 @@ class DownloaderScreen(Screen):
         return cmds
 
     async def _stream_cmd(self, log: RichLog, cmds: list[list[str]]) -> bool:
+        """Run the first command of *cmds* that succeeds, streaming its output to *log*."""
+        # Force UTF-8 so song titles don't crash spotdl on Windows consoles (cp1252).
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
         for cmd in cmds:
-            log.write(f"[dim]{' '.join(cmd)}[/]")
+            self._output = []
+            log.write(Text(" ".join(cmd), style="dim"))
             try:
                 proc = await asyncio.create_subprocess_exec(
-                    *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+                    *cmd, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT, env=env,
                 )
                 assert proc.stdout
                 while True:
                     line = await proc.stdout.readline()
                     if not line:
                         break
-                    text = line.decode(errors="replace").rstrip()
+                    text = line.decode("utf-8", errors="replace").rstrip()
                     if text:
-                        log.write(text)
+                        self._output.append(text)
+                        # Plain Text: tool output may contain "[...]" that breaks Rich markup.
+                        log.write(Text(text))
                 if await proc.wait() == 0:
                     return True
             except FileNotFoundError:
-                log.write("[red]spotdl no encontrado — la descarga falló[/]")
-                return False
+                log.write(Text(f"No se encontró {cmd[0]}", style="red"))
         return False
