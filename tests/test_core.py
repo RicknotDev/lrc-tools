@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -83,24 +84,44 @@ class TestConfig(unittest.TestCase):
 class TestCommands(unittest.TestCase):
     def test_fetch_cmd_flags(self) -> None:
         state = core.AppState(music_dir=Path("/music"))
-        with mock.patch.object(core, "lrc_tool_cmd", return_value="/usr/bin/lrc-fetch"):
+        with mock.patch.object(core, "lrc_tool_cmd", return_value=["/usr/bin/lrc-fetch"]):
             cmd = core.fetch_cmd(state)
         self.assertIn("--audio-dir", cmd)
         self.assertIn("music", cmd[cmd.index("--audio-dir") + 1])
         self.assertIn(str(core.LYRICS_RAW), cmd)
-        self.assertIn("--search-threads", cmd)
+        self.assertNotIn("--search-threads", cmd)  # threads come from config.yaml
         self.assertIn("-y", cmd)
+
+    def test_lrc_tool_cmd_falls_back_to_python_module(self) -> None:
+        with mock.patch.object(core, "_which", return_value=None), \
+             mock.patch.object(core, "BIN_DIR", Path("/nonexistent")):
+            cmd = core.lrc_tool_cmd("lrc-processor")
+        self.assertEqual(cmd, [sys.executable, "-m", "lrc_tools.cli.process"])
+
+    def test_delete_track_finds_raw_lrc_in_subfolder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = root / "raw" / "Artist"
+            raw.mkdir(parents=True)
+            processed = root / "processed"
+            processed.mkdir()
+            (raw / "Song [Live].lrc").write_text("x")
+            wlrc = processed / "Song [Live].wlrc"
+            wlrc.write_text("x")
+            state = core.AppState(music_dir=root, lyrics_raw=root / "raw", lyrics_processed=processed)
+            self.assertTrue(core.delete_track(state, wlrc))
+            self.assertFalse((raw / "Song [Live].lrc").exists())
 
     def test_process_cmd_wlrc(self) -> None:
         state = core.AppState(music_dir=Path("/music"))
-        with mock.patch.object(core, "lrc_tool_cmd", return_value="/usr/bin/lrc-processor"):
+        with mock.patch.object(core, "lrc_tool_cmd", return_value=["/usr/bin/lrc-processor"]):
             cmd = core.process_cmd(state)
         self.assertIn("--wlrc", cmd)
         self.assertIn(str(core.LYRICS_PROCESSED), cmd)
 
     def test_vis_cmd_short(self) -> None:
         state = core.AppState(music_dir=Path("/music"))
-        with mock.patch.object(core, "lrc_tool_cmd", return_value="/usr/bin/lrc-vis"):
+        with mock.patch.object(core, "lrc_tool_cmd", return_value=["/usr/bin/lrc-vis"]):
             cmd = core.vis_cmd(state)
         self.assertEqual(cmd[0], "/usr/bin/lrc-vis")
         self.assertIn("--lrc-dir", cmd)
@@ -109,7 +130,7 @@ class TestCommands(unittest.TestCase):
     def test_vis_cmd_pinned_file(self) -> None:
         state = core.AppState(music_dir=Path("/music"))
         lrc = Path("/tmp/song.wlrc")
-        with mock.patch.object(core, "lrc_tool_cmd", return_value="/usr/bin/lrc-vis"):
+        with mock.patch.object(core, "lrc_tool_cmd", return_value=["/usr/bin/lrc-vis"]):
             cmd = core.vis_cmd(state, lrc_file=lrc)
         self.assertIn("--lrc-file", cmd)
         self.assertIn("--pin", cmd)

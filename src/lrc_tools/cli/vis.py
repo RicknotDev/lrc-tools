@@ -1,6 +1,7 @@
 """LRC Visualizer CLI - Display synchronized lyrics."""
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -10,8 +11,8 @@ from rich.text import Text
 from rich.traceback import install as install_traceback
 
 from lrc_tools import __version__
-from lrc_tools.config import Config
-from lrc_tools.fonts import get_font, load_fonts_from_json, register_font
+from lrc_tools.config import load_config
+from lrc_tools.fonts import FONTS, get_font, load_fonts_from_json, register_font
 from lrc_tools.visualizer import run_visualizer
 
 install_traceback(show_locals=False)
@@ -40,15 +41,15 @@ def main():
     )
     parser.add_argument("--lrc-dir", type=Path, required=True, help="Directory containing LRC files")
     parser.add_argument("--audio-dir", type=Path, help="Directory containing audio files")
-    parser.add_argument("--wlrc", action="store_true", help="LRC files are word-level (WLRC format)")
-    parser.add_argument("--font", type=str, default=None, help="Font to use (default: block)")
-    parser.add_argument("--custom-fonts", type=Path, help="Path to custom fonts JSON file")
+    parser.add_argument("--wlrc", action="store_true", help="Match .wlrc files (from lrc-processor --wlrc) instead of .lrc when following the player")
+    parser.add_argument("--font", type=str, default=None, help="Font: block, compact (plain text) or one from --custom-fonts (default: block)")
+    parser.add_argument("--custom-fonts", type=Path, help="Custom fonts JSON file (default: custom_fonts.json next to config.yaml, if it exists)")
     parser.add_argument("--refresh-rate", type=float, default=None, help="Display refresh rate in seconds (default: 0.05)")
-    parser.add_argument("--config", type=Path, help="Path to config.yaml")
+    parser.add_argument("--config", type=Path, help="Path to config.yaml (default: the lrc-tools config.yaml, if it exists)")
     parser.add_argument("--lrc-file", type=Path, help="Use this lyric file instead of auto-matching from player")
-    parser.add_argument("--pin", action="store_true", help="Keep showing --lrc-file even if the player changes track")
-    parser.add_argument("--play", action="store_true", help="Play matching audio locally (mpv/ffplay) while visualizing")
-    parser.add_argument("--no-play", action="store_true", help="Do not start local playback even with --lrc-file")
+    parser.add_argument("--pin", action="store_true", help="Keep showing --lrc-file even if the player changes track (always on with --lrc-file)")
+    parser.add_argument("--play", action="store_true", help="Play the --lrc-file song from --audio-dir locally (mpv/ffplay); on by default with --lrc-file")
+    parser.add_argument("--no-play", action="store_true", help="Do not start local playback with --lrc-file (follow the media player instead)")
 
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
@@ -66,34 +67,47 @@ def main():
         console.print(f"[red]Error:[/] lrc file [bold]{args.lrc_file}[/] does not exist")
         return 1
 
-    if not args.lrc_file and not args.audio_dir:
-        console.print("[dim]No --lrc-file provided: will auto-match from media player (playerctl)[/]")
+    if args.config and not args.config.is_file():
+        console.print(f"[red]Error:[/] config file [bold]{args.config}[/] does not exist")
+        return 1
 
-    if args.play and not args.audio_dir and not args.lrc_file:
-        console.print("[yellow]Warning:[/] --play requires --lrc-file and --audio-dir to work")
+    if not args.lrc_file:
+        if os.name == "nt":
+            console.print("[yellow]Warning:[/] following the media player is not supported on Windows; use --lrc-file")
+        else:
+            console.print("[dim]No --lrc-file: lyrics follow the song playing in your media player[/]")
 
-    if args.custom_fonts:
-        custom = load_fonts_from_json(args.custom_fonts)
+    if args.play and not (args.lrc_file and args.audio_dir):
+        console.print("[yellow]Warning:[/] --play needs both --lrc-file and --audio-dir; not playing audio")
+
+    from lrc_tools.core import CONFIG_DIR
+
+    fonts_file = args.custom_fonts or CONFIG_DIR / "custom_fonts.json"
+    if fonts_file.is_file():
+        custom = load_fonts_from_json(fonts_file)
         for name, data in custom.items():
             if not name.startswith("_"):
                 register_font(name, data)
 
-    cfg = Config(args.config).visualizer
+    cfg = load_config(args.config).visualizer
     font = args.font or cfg.default_font
-    refresh_rate = args.refresh_rate or cfg.refresh_rate
+    if font not in FONTS:
+        console.print(f"[yellow]Warning:[/] unknown font [bold]{font}[/], using block (available: {', '.join(FONTS)})")
+        font = "block"
+    refresh_rate = args.refresh_rate if args.refresh_rate is not None else cfg.refresh_rate
+    if refresh_rate <= 0:
+        console.print("[red]Error:[/] --refresh-rate must be > 0")
+        return 1
     font_data = get_font(font)
     pin = args.pin or (args.lrc_file is not None)
-    play_audio = args.play or (args.lrc_file is not None and not args.no_play)
-
-    if play_audio and not args.audio_dir:
-        play_audio = False
+    play_audio = (args.play or not args.no_play) and args.lrc_file is not None and args.audio_dir is not None
 
     console.print()
     console.print(Panel(
         f"[bold]LRC directory:[/] {args.lrc_dir}\n"
         f"[bold]Font:[/] {font}\n"
         f"[bold]Audio dir:[/] {args.audio_dir or '[dim](none)[/]'}\n"
-        f"[bold]Track:[/] {args.lrc_file.name if args.lrc_file else '[dim]auto (playerctl)[/]'}\n"
+        f"[bold]Track:[/] {args.lrc_file.name if args.lrc_file else '[dim]auto (media player)[/]'}\n"
         f"[bold]Play audio:[/] {'[green]yes[/]' if play_audio else '[dim]no[/]'}\n"
         f"[dim]Press Ctrl+C to exit[/]",
         title="[bold]LRC VISUALIZER[/]",

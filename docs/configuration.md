@@ -9,6 +9,8 @@ This document describes the `config.yaml` file used by `lrc-tools`.
 - Windows: `%APPDATA%/lrc-tools/config.yaml`
 - Override: `--config /path/to/config.yaml`
 
+Every command (`lrc-fetch`, `lrc-processor`, `lrc-vis` and the TUI) reads the default file automatically when it exists. Command-line options always win over the file. The TUI writes this file on first run (with 4 search/download threads).
+
 ## Example
 
 ```yaml
@@ -49,7 +51,7 @@ visualizer:
 | `min_phrase_duration` | `0.3` | Phrases shorter than this are skipped |
 | `max_words_per_phrase` | `8` | Max words per phrase before splitting |
 | `split_on_commas` | `true` | Split phrases at commas |
-| `use_onset_detection` | `false` | Use librosa for word-level timing |
+| `use_onset_detection` | `false` | Use librosa for word-level timing (only with `--wlrc` and an audio file) |
 | `onset_blend_factor` | `0.5` | Blend between even distribution and onset detection (0=even, 1=onsets) |
 
 ### `puller` — Lyric fetching options
@@ -69,12 +71,12 @@ visualizer:
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `default_font` | `block` | ASCII font name (block, compact, etc.) |
+| `default_font` | `block` | `block`, `compact` (plain text) or a font from `custom_fonts.json` (e.g. `mini`) |
 | `refresh_rate` | `0.05` | Terminal refresh interval (seconds) |
-| `word_display_time` | `0.3` | How long each word stays highlighted |
-| `transition_style` | `instant` | Animation style (instant, fade) |
-| `colors_enabled` | `true` | Enable ANSI colors |
-| `clear_screen` | `true` | Clear terminal between refreshes |
+| `word_display_time` | `0.3` | Not used yet |
+| `transition_style` | `instant` | Not used yet (only `instant` exists) |
+| `colors_enabled` | `true` | Not used yet |
+| `clear_screen` | `true` | Not used yet (the screen is always cleared) |
 
 ## Config file from CLI
 

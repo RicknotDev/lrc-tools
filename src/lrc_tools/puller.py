@@ -169,7 +169,8 @@ def search_lrclib(
     duration: float | None = None,
     max_retries: int = 3,
     retry_backoff: float = 0.5,
-) -> list[dict]:
+) -> list[dict] | None:
+    """Search LRCLIB. Returns [] when nothing matches and None when the request failed."""
     params: dict[str, str] = {"artist_name": artist, "track_name": title}
     if duration is not None:
         params["duration"] = str(int(duration))
@@ -183,9 +184,9 @@ def search_lrclib(
                 return data if isinstance(data, list) else []
         except (HTTPError, URLError, TimeoutError):
             if attempt == max_retries - 1:
-                return []
+                return None
             time.sleep(retry_backoff * (attempt + 1))
-    return []
+    return None
 
 
 def _pick_lyrics(result: dict, prefer_synced: bool = True) -> str | None:
@@ -215,10 +216,14 @@ def search_song(
 ) -> dict:
     filepath, metadata = song_info
     time.sleep(request_delay)
+    network_failed = False
 
     def _lrclib_hit(artist, title) -> str | None:
+        nonlocal network_failed
         results = search_lrclib(artist, title, max_retries=max_retries, retry_backoff=retry_backoff)
-        if results:
+        if results is None:
+            network_failed = True
+        elif results:
             return _pick_lyrics(results[0], prefer_synced)
         return None
 
@@ -246,7 +251,8 @@ def search_song(
         if content:
             return {"status": "found", "song": song_info, "source": "syncedlyrics", "content": content}
 
-        return {"status": "not_found", "song": song_info}
+        # Report "error" (not "not found") when LRCLIB could not be reached at all.
+        return {"status": "error" if network_failed else "not_found", "song": song_info}
     except Exception:
         return {"status": "error", "song": song_info}
 

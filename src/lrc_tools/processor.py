@@ -100,6 +100,7 @@ def process_long_phrases(
     max_phrase_duration: float = 2.5,
     min_phrase_duration: float = 0.3,
     max_words_per_phrase: int = 8,
+    split_on_commas: bool = True,
 ) -> list[dict]:
     result = []
 
@@ -114,7 +115,7 @@ def process_long_phrases(
         if actual_duration < min_phrase_duration:
             continue
 
-        has_commas = "," in line["text"]
+        has_commas = split_on_commas and "," in line["text"]
         should_split = has_commas or (
             actual_duration > max_phrase_duration
             and len(line["text"].split()) > max_words_per_phrase
@@ -128,7 +129,7 @@ def process_long_phrases(
                     line["timestamp"],
                     max_phrase_duration,
                     max_words_per_phrase,
-                    True,
+                    split_on_commas,
                 )
             )
         else:
@@ -200,13 +201,16 @@ def process_lrc_file(
             print(f"[Estimate] Using: {duration:.2f}s")
 
     processed = process_long_phrases(
-        lines, duration, max_phrase_duration, min_phrase_duration, max_words_per_phrase
+        lines, duration, max_phrase_duration, min_phrase_duration, max_words_per_phrase,
+        split_on_commas,
     )
     if verbose:
         print(f"[Phrases] {len(lines)} → {len(processed)} lines")
 
     if output_wlrc:
-        processed = phrases_to_words(processed, audio_path, blend_factor=onset_blend_factor)
+        # Onset detection only when asked for; otherwise words are spread evenly.
+        onset_audio = audio_path if use_onset_detection else None
+        processed = phrases_to_words(processed, onset_audio, blend_factor=onset_blend_factor)
         if verbose:
             print(f"[Words] Converted to {len(processed)} word-level lines")
 

@@ -25,7 +25,7 @@ class SettingsScreen(Screen):
         onset = core.python_importable("librosa")
         yield Static(f"librosa: {'disponible' if onset else 'no instalado'}")
         yield Button("Regenerar config por defecto", id="regen", variant="warning")
-        yield Button("Copiar ruta de config", id="open", variant="default")
+        yield Button("Mostrar ruta de config", id="open", variant="default")
         yield Footer()
 
     def on_mount(self) -> None:

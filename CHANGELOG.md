@@ -12,6 +12,15 @@ All notable changes to this project will be documented in this file.
 - Dead code: `core.iter_command`, `fonts.render_text`, `player.is_paused`/`is_playing`, the deprecated `lrc-tools-auto` launcher and the outdated `PLAN_REMAINING.md`
 
 ### Fixed
+- `lrc-processor --no-split-commas` did nothing: lines were always split at commas
+- `lrc-processor` ran librosa onset detection whenever an audio file was found, even without `--onset-detection` (and printed a librosa warning for every line when it was not installed); it now runs only when asked, and warns once
+- `lrc-fetch`, `lrc-processor` and `lrc-vis` ignored the user's `config.yaml` unless `--config` was passed; they now read it by default, and a missing `--config` file is an error instead of being silently ignored
+- `lrc-fetch` ignored `request_delay`, `max_retries` and `retry_backoff` from the config, reported network failures as "not found", and printed "Found N audio files(…" without a space
+- TUI fetch always forced 4 threads, ignoring `config.yaml`
+- TUI could not start fetch/process/visualizer when the scripts were not on PATH (pip `--user` on Windows, running from a clone); it now falls back to `python -m lrc_tools.cli.…`
+- Deleting a song in the TUI picker left its raw `.lrc` behind when the raw folder mirrors the music subfolders
+- `lrc-vis`: an unknown `--font` silently fell back to `block`; it now says so. `custom_fonts.json` next to `config.yaml` is loaded automatically. `--refresh-rate 0` is rejected. `--play` warnings and the "follow the media player" note were shown in the wrong cases
+- Settings screen button said "copy path" but only shows it
 - `lrc-fetch` crashed on Python 3.10/3.11: audio scanning used `Path.walk()`, which only exists since 3.12
 - `from lrc_tools import *` failed because `__all__` listed names the package does not export
 - `config.yaml` values were ignored for `split_on_commas` (`lrc-processor`) and `default_font` / `refresh_rate` (`lrc-vis`)

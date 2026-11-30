@@ -11,8 +11,8 @@ from rich.table import Table
 from rich.text import Text
 from rich.traceback import install as install_traceback
 
-from lrc_tools import __version__
-from lrc_tools.config import Config
+from lrc_tools import __version__, check_optional
+from lrc_tools.config import load_config
 from lrc_tools.processor import process_lrc_file
 
 install_traceback(show_locals=False)
@@ -54,7 +54,7 @@ def main():
     parser.add_argument("--no-split-commas", action="store_true", help="Do not split phrases at commas")
     parser.add_argument("--onset-detection", action="store_true", help="Use librosa onset detection for word timing")
     parser.add_argument("--quiet", action="store_true", help="Suppress per-file output")
-    parser.add_argument("--config", type=Path, help="Path to config.yaml")
+    parser.add_argument("--config", type=Path, help="Path to config.yaml (default: the lrc-tools config.yaml, if it exists)")
 
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
@@ -71,10 +71,14 @@ def main():
         console.print(f"[red]Error:[/] audio directory [bold]{args.audio_dir}[/] does not exist")
         return 1
 
+    if args.config and not args.config.is_file():
+        console.print(f"[red]Error:[/] config file [bold]{args.config}[/] does not exist")
+        return 1
+
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Config(None) gives the built-in defaults; explicit CLI values win, even 0.
-    cfg = Config(args.config).processor
+    # Built-in defaults < config.yaml < CLI flags (explicit CLI values win, even 0).
+    cfg = load_config(args.config).processor
 
     def _pick(cli_value, cfg_value):
         return cfg_value if cli_value is None else cli_value
@@ -91,6 +95,15 @@ def main():
         return 1
     split_on_commas = cfg.split_on_commas and not args.no_split_commas
     use_onset_detection = args.onset_detection or cfg.use_onset_detection
+    if use_onset_detection and not args.wlrc:
+        console.print("[yellow]Note:[/] onset detection only applies to word-level output (--wlrc)")
+        use_onset_detection = False
+    if use_onset_detection and not args.audio_dir:
+        console.print("[yellow]Note:[/] onset detection needs --audio-dir; words will be spread evenly")
+        use_onset_detection = False
+    if use_onset_detection and check_optional("librosa", "python -m pip install librosa", "onset detection") is None:
+        console.print("[yellow]Onset detection disabled;[/] words will be spread evenly")
+        use_onset_detection = False
     onset_blend_factor = cfg.onset_blend_factor
     require_audio = not args.no_require_audio
     verbose = not args.quiet
