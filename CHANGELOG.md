@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Song downloads: fetch Deno/ffmpeg for spotdl when missing, fall back to plain YouTube, update spotdl + yt-dlp and retry once on `AudioProviderError`, and stop reporting "Descarga completada" when spotdl failed (it exits 0)
+- Song downloads: use `cookies.txt` from the config folder for YouTube's "confirm you're not a bot" check, and explain how to set it up when YouTube blocks the download
+- Downloader log no longer breaks on output containing `[...]`, and forces UTF-8 so titles don't crash spotdl on Windows
+- Find tools installed by pipx in `~/.local/bin` on Windows before PATH is refreshed
+
 ### Changed
 - Simplified the code: one command lookup instead of two copies (`command_exists`/`find_command`), one config merge loop instead of three, one list of audio extensions, CLIs read defaults from `Config` instead of repeating them
 - Rewrote the README: shorter, fixed wrong options and examples, added placeholders for demo videos

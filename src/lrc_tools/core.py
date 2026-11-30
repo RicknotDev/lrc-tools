@@ -38,6 +38,8 @@ DATA_DIR = _XDG_DATA / "lrc-tools"
 LYRICS_RAW = DATA_DIR / "lyrics" / "raw"
 LYRICS_PROCESSED = DATA_DIR / "lyrics" / "processed"
 CONFIG_FILE = CONFIG_DIR / "config.yaml"
+# YouTube cookies (Netscape cookies.txt) passed to spotdl when present.
+YOUTUBE_COOKIES = CONFIG_DIR / "cookies.txt"
 STATE_FILE = CONFIG_DIR / ".setup_done"
 BIN_DIR = Path.home() / ".local" / "bin"
 
@@ -167,8 +169,11 @@ def _which(name: str) -> str | None:
     if path or not IS_WINDOWS:
         return path
     # pip --user puts scripts in folders that are often missing from PATH on Windows.
+    # pipx uses ~/.local/bin, which also needs a new terminal before it is on PATH.
     user_base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Python"
-    for folder in [Path(sysconfig.get_path("scripts")), *user_base.glob("*/Scripts")]:
+    folders = [Path(sysconfig.get_path("scripts")), *user_base.glob("*/Scripts"),
+               Path.home() / ".local" / "bin"]
+    for folder in folders:
         for candidate in (folder / name, folder / f"{name}.exe"):
             if candidate.is_file():
                 return str(candidate)
@@ -388,7 +393,55 @@ def spotdl_cmd(url: str) -> list[str]:
     if not clean_url:
         raise ValueError("Ingresá un link válido para descargar")
     target = download_music_dir()
-    return [find_command("spotdl"), "download", clean_url, "--output", str(target)]
+    # Fall back to plain YouTube when YouTube Music fails or blocks the request.
+    cmd = [find_command("spotdl"), "download", clean_url, "--output", str(target)]
+    # YouTube often answers "Sign in to confirm you're not a bot"; cookies of a logged-in
+    # browser session get around it.
+    if YOUTUBE_COOKIES.is_file():
+        cmd += ["--cookie-file", str(YOUTUBE_COOKIES)]
+    # Fall back to plain YouTube when YouTube Music fails or blocks the request.
+    return cmd + ["--audio", "youtube-music", "youtube"]
+
+
+def _spotdl_local_binary(name: str) -> bool:
+    """spotdl keeps its own ffmpeg/deno in ~/.spotdl (``--download-ffmpeg/--download-deno``)."""
+    return (Path.home() / ".spotdl" / (name + (".exe" if IS_WINDOWS else ""))).is_file()
+
+
+def spotdl_needs_deno() -> bool:
+    """yt-dlp needs a JavaScript runtime (Deno) for YouTube; without it spotdl fails with
+    ``AudioProviderError: YT-DLP download error``."""
+    return not (command_exists("deno") or _spotdl_local_binary("deno"))
+
+
+def spotdl_needs_ffmpeg() -> bool:
+    return not (command_exists("ffmpeg") or _spotdl_local_binary("ffmpeg"))
+
+
+def spotdl_upgrade_cmds() -> list[list[str]]:
+    """Alternatives to update spotdl and the yt-dlp it uses (old yt-dlp breaks when YouTube changes)."""
+    cmds: list[list[str]] = []
+    if command_exists("pipx"):
+        cmds.append([find_command("pipx"), "runpip", "spotdl", "install", "-U", "spotdl", "yt-dlp"])
+    cmds.append(sysdeps.pip_install_cmd() + ["-U", "spotdl", "yt-dlp"])
+    return cmds
+
+
+# spotdl exits with 0 even when every song failed, so the output is the only signal.
+SPOTDL_ERROR_MARKERS = ("AudioProviderError", "LookupError", "DownloaderError",
+                        "FFmpegError", "An error occurred")
+
+
+def spotdl_output_failed(lines: list[str]) -> bool:
+    return any(marker in line for line in lines for marker in SPOTDL_ERROR_MARKERS)
+
+
+_YOUTUBE_BLOCK_MARKERS = ("not a bot", "HTTP Error 429", "--cookies-from-browser")
+
+
+def youtube_blocked(lines: list[str]) -> bool:
+    """YouTube rejected the request (bot check / rate limit); updating won't help, cookies will."""
+    return any(marker in line for line in lines for marker in _YOUTUBE_BLOCK_MARKERS)
 
 
 def music_dir_candidates() -> list[Path]:

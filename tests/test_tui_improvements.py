@@ -202,3 +202,33 @@ class TestTuiScreens(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpotdlHelpersTests(unittest.TestCase):
+    def test_spotdl_cmd_falls_back_to_youtube(self):
+        from lrc_tools import core
+        cmd = core.spotdl_cmd(" https://open.spotify.com/track/x ")
+        self.assertEqual(cmd[1:3], ["download", "https://open.spotify.com/track/x"])
+        self.assertEqual(cmd[-3:], ["--audio", "youtube-music", "youtube"])
+
+    def test_spotdl_output_failed_detects_provider_error(self):
+        from lrc_tools import core
+        ok_lines = ['Downloaded "Artist - Song": https://music.youtube.com/watch?v=x']
+        bad_lines = ["AudioProviderError: YT-DLP download error - https://music.youtube.com/watch?v=x"]
+        self.assertFalse(core.spotdl_output_failed(ok_lines))
+        self.assertTrue(core.spotdl_output_failed(bad_lines))
+
+    def test_spotdl_cmd_uses_cookies_and_detects_bot_check(self):
+        from unittest import mock
+
+        from lrc_tools import core
+        with tempfile.TemporaryDirectory() as tmp:
+            cookies = Path(tmp) / "cookies.txt"
+            with mock.patch.object(core, "YOUTUBE_COOKIES", cookies):
+                self.assertNotIn("--cookie-file", core.spotdl_cmd("u"))
+                cookies.write_text("# Netscape HTTP Cookie File\n")
+                cmd = core.spotdl_cmd("u")
+                self.assertEqual(cmd[cmd.index("--cookie-file") + 1], str(cookies))
+        blocked = ["ERROR: [youtube] x: Sign in to confirm you’re not a bot. Use --cookies-from-browser"]
+        self.assertTrue(core.youtube_blocked(blocked))
+        self.assertFalse(core.youtube_blocked(["AudioProviderError: YT-DLP download error - u"]))
