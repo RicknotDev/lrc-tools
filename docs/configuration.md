@@ -31,6 +31,10 @@ puller:
   prefer_synced: true
   preserve_structure: true
   overwrite: false
+  ai_transcribe: false
+  ai_model: large-v3
+  ai_language: ""
+  ai_device: auto
 
 visualizer:
   default_font: block
@@ -66,6 +70,10 @@ visualizer:
 | `prefer_synced` | `true` | Prefer synced lyrics over plain text |
 | `preserve_structure` | `true` | Mirror audio dir structure in output |
 | `overwrite` | `false` | Overwrite existing `.lrc` files |
+| `ai_transcribe` | `false` | Transcribe songs with no lyrics online using Whisper, same as `lrc-fetch --ai` (needs the `ai` extra) |
+| `ai_model` | `large-v3` | Whisper model: `large-v3`, `large-v3-turbo`, `medium`, `small`… Smaller is faster but much less accurate on sung lyrics |
+| `ai_language` | `""` | Language code such as `es` or `en`; empty detects it per song |
+| `ai_device` | `auto` | `auto` (GPU if available), `cpu` or `cuda` |
 
 ### `visualizer` — Display options
 

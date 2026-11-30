@@ -42,6 +42,11 @@ class PullerConfig:
     prefer_synced: bool = True
     preserve_structure: bool = True
     overwrite: bool = False
+    # Transcribe songs with no lyrics online using Whisper (needs the "ai" extra).
+    ai_transcribe: bool = False
+    ai_model: str = "large-v3"
+    ai_language: str = ""  # e.g. "es"; empty = detect per song
+    ai_device: str = "auto"  # "auto", "cpu" or "cuda"
 
 
 class Config:

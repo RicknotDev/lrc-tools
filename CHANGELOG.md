@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `lrc-fetch --ai`: songs with no lyrics online are transcribed with Whisper (faster-whisper) into a synced `.lrc`. Optional `ai` extra, `large-v3` model by default, `--ai-model` / `--ai-language` to change it, also configurable in `config.yaml` (`puller.ai_*`)
+
 ### Fixed
 - Song downloads: fetch Deno/ffmpeg for spotdl when missing, fall back to plain YouTube, update spotdl + yt-dlp and retry once on `AudioProviderError`, and stop reporting "Descarga completada" when spotdl failed (it exits 0)
 - Song downloads: use `cookies.txt` from the config folder for YouTube's "confirm you're not a bot" check, and explain how to set it up when YouTube blocks the download

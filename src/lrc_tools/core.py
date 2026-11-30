@@ -320,6 +320,9 @@ puller:
   preserve_structure: true
   prefer_synced: true
   overwrite: false
+  # Songs without lyrics online: transcribe them with Whisper (needs: pip install "lrc-tools[ai]")
+  ai_transcribe: false
+  ai_model: large-v3
 
 visualizer:
   default_font: block
