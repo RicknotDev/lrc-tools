@@ -3,7 +3,6 @@
 
 import shutil
 import sys
-from pathlib import Path
 
 
 def main():
@@ -29,20 +28,11 @@ def main():
             print(f"  {cmd}: NOT FOUND")
             errors += 1
 
-    # 3. Check Python version
-    pyver = f"{sys.version_info.major}.{sys.version_info.minor}"
-    if sys.version_info >= (3, 10):
-        print(f"  Python: {pyver} OK")
-    else:
-        print(f"  Python: {pyver} (need 3.10+)")
-        errors += 1
-
-    # 4. Check critical deps
+    # 3. Check critical deps
     try:
         from lrc_tools import core
         deps = core.scan_dependencies()
-        critical_ok = core.critical_deps_ok()
-        missing = [d for d in deps if d.critical and not d.present and not (d.key == "playerctl" and not core.IS_LINUX)]
+        missing = [d for d in deps if d.critical and not d.present]
         if missing:
             print(f"  Missing critical: {[d.label for d in missing]}")
             errors += 1

@@ -3,6 +3,8 @@
 import os
 import sys
 
+from lrc_tools.fonts import FALLBACK_CHARS
+
 
 def _supports_ansi() -> bool:
     """Check if terminal supports ANSI escape sequences."""
@@ -42,15 +44,6 @@ def show_cursor():
     if _supports_ansi():
         sys.stdout.write("\033[?25h")
         sys.stdout.flush()
-
-
-FALLBACK_CHARS = {
-    'À': 'A', 'Á': 'A', 'Â': 'A', 'Ã': 'A', 'Ä': 'A', 'Å': 'A', 'Æ': 'A',
-    'Ç': 'C', 'È': 'E', 'É': 'E', 'Ê': 'E', 'Ë': 'E',
-    'Ì': 'I', 'Í': 'I', 'Î': 'I', 'Ï': 'I',
-    'Ð': 'D', 'Ñ': 'N', 'Ò': 'O', 'Ó': 'O', 'Ô': 'O', 'Õ': 'O', 'Ö': 'O', 'Ø': 'O',
-    'Ù': 'U', 'Ú': 'U', 'Û': 'U', 'Ü': 'U', 'Ý': 'Y', 'Þ': 'P', 'ß': 'B', 'Œ': 'O',
-}
 
 
 def render_block_text(text: str, font_data: dict) -> str:

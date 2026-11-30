@@ -73,17 +73,15 @@ def main():
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    cfg = Config(args.config).processor if args.config else None
+    # Config(None) gives the built-in defaults; explicit CLI values win, even 0.
+    cfg = Config(args.config).processor
 
-    def _pick(cli_value, cfg_attr, default):
-        # Explicit CLI values win even when they are 0; then config; then built-in default.
-        if cli_value is not None:
-            return cli_value
-        return getattr(cfg, cfg_attr) if cfg else default
+    def _pick(cli_value, cfg_value):
+        return cfg_value if cli_value is None else cli_value
 
-    max_phrase_duration = _pick(args.max_phrase_duration, "max_phrase_duration", 2.5)
-    min_phrase_duration = _pick(args.min_phrase_duration, "min_phrase_duration", 0.3)
-    max_words_per_phrase = _pick(args.max_words, "max_words_per_phrase", 8)
+    max_phrase_duration = _pick(args.max_phrase_duration, cfg.max_phrase_duration)
+    min_phrase_duration = _pick(args.min_phrase_duration, cfg.min_phrase_duration)
+    max_words_per_phrase = _pick(args.max_words, cfg.max_words_per_phrase)
 
     if max_phrase_duration <= 0 or min_phrase_duration < 0 or max_words_per_phrase < 1:
         console.print(
@@ -91,9 +89,9 @@ def main():
             "--min-phrase-duration >= 0 and --max-words >= 1"
         )
         return 1
-    split_on_commas = not args.no_split_commas
-    use_onset_detection = args.onset_detection or (cfg.use_onset_detection if cfg else False)
-    onset_blend_factor = cfg.onset_blend_factor if cfg else 0.5
+    split_on_commas = cfg.split_on_commas and not args.no_split_commas
+    use_onset_detection = args.onset_detection or cfg.use_onset_detection
+    onset_blend_factor = cfg.onset_blend_factor
     require_audio = not args.no_require_audio
     verbose = not args.quiet
 

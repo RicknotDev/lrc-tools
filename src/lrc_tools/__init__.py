@@ -21,16 +21,7 @@ if os.name == "nt" and hasattr(sys.stdout, "reconfigure"):
         sys.stderr = io.TextIOWrapper(
             sys.stderr.buffer, encoding="utf-8", errors="replace", line_buffering=True,
         )
-__all__ = [
-    "__version__", "check_optional", "print_missing_optional",
-    "AppState", "Dependency", "TrackEntry",
-    "parse_lrc", "parse_lrc_simple", "write_lrc", "format_timestamp",
-    "parse_metadata", "validate_lrc", "repair_lrc", "offset_timestamps",
-    "merge_lrc", "split_lrc",
-    "get_audio_duration", "find_audio_for_lrc", "find_lrc_for_audio", "get_audio_files",
-    "export_srt", "export_json", "import_srt", "import_json",
-    "backup_file",
-]
+__all__ = ["__version__", "check_optional", "print_missing_optional"]
 
 
 def print_missing_optional(

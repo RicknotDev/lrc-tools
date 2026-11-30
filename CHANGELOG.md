@@ -4,7 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Simplified the code: one command lookup instead of two copies (`command_exists`/`find_command`), one config merge loop instead of three, one list of audio extensions, CLIs read defaults from `Config` instead of repeating them
+- Rewrote the README: shorter, fixed wrong options and examples, added placeholders for demo videos
+
+### Removed
+- Dead code: `core.iter_command`, `fonts.render_text`, `player.is_paused`/`is_playing`, the deprecated `lrc-tools-auto` launcher and the outdated `PLAN_REMAINING.md`
+
 ### Fixed
+- `lrc-fetch` crashed on Python 3.10/3.11: audio scanning used `Path.walk()`, which only exists since 3.12
+- `from lrc_tools import *` failed because `__all__` listed names the package does not export
+- `config.yaml` values were ignored for `split_on_commas` (`lrc-processor`) and `default_font` / `refresh_rate` (`lrc-vis`)
 - Python 3.10 and 3.11 are supported again: the code and all tests already ran there, but `requires-python = ">=3.12"` made pip reject Ubuntu 22.04, Debian 12 and older macOS Pythons. CI now tests 3.10–3.13
 - `curl … install.sh | bash` and `iwr … | iex` installed `.` from whatever folder you were in; they now install from GitHub when not run from a clone
 - `install.sh` failed inside a virtualenv/conda env (`--user`); it now detects the active env, PEP 668 ("externally managed") Pythons (uses pipx or a private venv instead of `--break-system-packages`), and looks for any Python ≥ 3.10 (`--python` to choose one)
