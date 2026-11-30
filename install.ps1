@@ -74,12 +74,9 @@ function Install-LrcTools([object[]]$ArgList) {
             $cmd = Get-Command $name -ErrorAction SilentlyContinue
             if ($cmd) { $candidates += , @($cmd.Source) }
         }
-        if (Get-Command "py" -ErrorAction SilentlyContinue) {
-            # Inside a venv/conda env, its own python must win; otherwise prefer the py launcher,
-            # which finds python.org installs even when they are not on PATH.
-            if ($env:VIRTUAL_ENV -or $env:CONDA_PREFIX) { $candidates += , @("py", "-3") }
-            else { $candidates = @(, @("py", "-3")) + $candidates }
-        }
+        # The python on PATH wins (same one `pip` would use, and the venv's inside a venv).
+        # The py launcher is the fallback: it finds python.org installs that are not on PATH.
+        if (Get-Command "py" -ErrorAction SilentlyContinue) { $candidates += , @("py", "-3") }
         foreach ($c in $candidates) {
             if (Test-Python $c) { $Py = $c; break }
         }
