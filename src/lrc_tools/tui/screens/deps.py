@@ -81,5 +81,9 @@ class InstallScreen(Screen):
                 write("[green]\u2713 OK[/]")
             else:
                 write(f"[red]Código {code}[/]")
+                if cmd[:2] == ["sudo", "-n"]:
+                    # sudo -n never asks for a password (it would break the TUI); do it by hand.
+                    write("[yellow]Hace falta la contraseña de administrador. Ejecutá en una terminal:[/]")
+                    write(f"  {self.dep.install_hint}")
         except Exception as e:
             write(f"[red]{e}[/]")

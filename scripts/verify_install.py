@@ -31,10 +31,10 @@ def main():
 
     # 3. Check Python version
     pyver = f"{sys.version_info.major}.{sys.version_info.minor}"
-    if sys.version_info >= (3, 12):
+    if sys.version_info >= (3, 10):
         print(f"  Python: {pyver} OK")
     else:
-        print(f"  Python: {pyver} (need 3.12+)")
+        print(f"  Python: {pyver} (need 3.10+)")
         errors += 1
 
     # 4. Check critical deps

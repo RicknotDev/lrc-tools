@@ -10,7 +10,7 @@ if command -v "$PYTHON" &>/dev/null; then
 elif command -v python &>/dev/null; then
   PYTHON=python
 else
-  echo "Error: Python not found. Set PYTHON env var or install Python 3.12+."
+  echo "Error: Python not found. Set PYTHON env var or install Python 3.10+."
   exit 1
 fi
 echo "==> unittest (core + optional TUI)"

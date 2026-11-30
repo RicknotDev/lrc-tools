@@ -26,7 +26,7 @@ python3 -m pip install -e ".[full]"
 
 ## Code style
 
-- Target Python 3.12+
+- Target Python 3.10+
 - Run `ruff check src/ tests/` before submitting
 - Use type hints
 - No comments unless the intent isn't obvious from the code

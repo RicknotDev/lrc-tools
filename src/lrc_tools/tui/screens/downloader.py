@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 
 from textual import on, work
 from textual.binding import Binding
 from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, Input, RichLog, Static
 
-from lrc_tools import core
+from lrc_tools import core, sysdeps
 
 
 class DownloaderScreen(Screen):
@@ -92,9 +91,7 @@ class DownloaderScreen(Screen):
         cmds: list[list[str]] = []
         if core.command_exists("pipx"):
             cmds.append(["pipx", "install", "spotdl"])
-        cmds.append([sys.executable, "-m", "pip", "install", "spotdl", "--user"])
-        if core.IS_WINDOWS:
-            cmds.append([sys.executable, "-m", "pip", "install", "spotdl"])
+        cmds.append(sysdeps.pip_install_cmd() + ["spotdl"])
         return cmds
 
     async def _stream_cmd(self, log: RichLog, cmds: list[list[str]]) -> bool:

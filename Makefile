@@ -1,8 +1,6 @@
 # Detect Python interpreter (python3 on Unix, python on Windows)
 PYTHON ?= $(shell command -v python3 2>/dev/null || command -v python 2>/dev/null || echo python3)
 PIP := $(PYTHON) -m pip
-PACKAGE := .
-FULL_EXTRAS := .[full]
 UNAME := $(shell uname -s)
 
 .PHONY: help install install-minimal reinstall uninstall test build clean verify binary
@@ -19,15 +17,16 @@ help:
 	@echo "  make verify           Post-install verification"
 	@echo "  make clean            Remove artifacts"
 
+# install.sh picks the right target (active venv, pipx, private venv or --user).
 install:
-	$(PIP) install --user -e '$(FULL_EXTRAS)'
+	bash install.sh --full --python "$(PYTHON)"
 
 install-minimal:
-	$(PIP) install --user -e '$(PACKAGE)'
+	bash install.sh --minimal --python "$(PYTHON)"
 
 reinstall:
 	$(PIP) uninstall -y lrc-tools || true
-	$(PIP) install --user -e '$(FULL_EXTRAS)'
+	bash install.sh --full --python "$(PYTHON)"
 
 uninstall:
 	$(PIP) uninstall lrc-tools
