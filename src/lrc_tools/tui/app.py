@@ -133,6 +133,9 @@ Dialog { align: center middle; }
     margin-top: 1;
 }
 #dialog-buttons Button { margin-right: 1; }
+#ai-buttons { height: auto; margin: 1 0; }
+#ai-buttons Button { margin-right: 1; }
+#ai-model { margin-top: 1; width: 80; max-width: 100%; }
 PathInput { margin: 1 0; }
 """
 

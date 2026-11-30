@@ -73,7 +73,7 @@ visualizer:
 | `ai_transcribe` | `false` | Transcribe songs with no lyrics online using Whisper, same as `lrc-fetch --ai` (needs the `ai` extra) |
 | `ai_model` | `large-v3` | Whisper model: `large-v3`, `large-v3-turbo`, `medium`, `small`… Smaller is faster but much less accurate on sung lyrics |
 | `ai_language` | `""` | Language code such as `es` or `en`; empty detects it per song |
-| `ai_device` | `auto` | `auto` (GPU if available), `cpu` or `cuda` |
+| `ai_device` | `auto` | `auto` (NVIDIA GPU if available), `cuda` or `cpu` (slow, not recommended) |
 
 ### `visualizer` — Display options
 

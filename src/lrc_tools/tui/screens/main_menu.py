@@ -25,6 +25,7 @@ MENU_ITEMS = [
     ("7", "paths", "Rutas", "Carpeta de música y rutas XDG"),
     ("8", "deps", "Dependencias", "Ver e instalar dependencias"),
     ("9", "settings", "Ajustes", "config.yaml y opciones"),
+    ("i", "ai", "Letras con IA", "Whisper para canciones sin letra (opcional)"),
     ("0", "delete_lyrics", "Borrar letras", "Eliminar todos los .lrc y .wlrc"),
     ("q", "exit", "Salir", ""),
 ]
@@ -57,6 +58,7 @@ class MainMenu(Screen):
         Binding("9", "menu_settings", "Settings", show=False),
         Binding("0", "menu_delete_lyrics", "Delete all lyrics", show=False),
         Binding("c", "menu_check", "Revisar", show=False),
+        Binding("i", "menu_ai", "IA", show=False),
         Binding("d", "menu_download", "Download", show=False),
         Binding("l", "toggle_logs", "Logs", show=False),
         Binding("R", "refresh_status", "Actualizar", show=False),
@@ -146,6 +148,7 @@ class MainMenu(Screen):
             "settings": self.action_menu_settings,
             "delete_lyrics": self.action_menu_delete_lyrics,
             "check": self.action_menu_check,
+            "ai": self.action_menu_ai,
         }
         fn = handlers.get(action)
         if fn:
@@ -185,6 +188,10 @@ class MainMenu(Screen):
     def action_menu_settings(self) -> None:
         from lrc_tools.tui.screens.settings import SettingsScreen
         self.app.push_screen(SettingsScreen(self.app_state), self._after_subscreen)
+
+    def action_menu_ai(self) -> None:
+        from lrc_tools.tui.screens.ai import AIScreen
+        self.app.push_screen(AIScreen(), self._after_subscreen)
 
     def action_menu_delete_lyrics(self) -> None:
         self._delete_all_lyrics()

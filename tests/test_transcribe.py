@@ -56,3 +56,26 @@ class TestTranscribeToLrc(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestUpdateConfig(unittest.TestCase):
+    def test_keeps_other_keys(self):
+        from unittest import mock
+
+        import yaml
+
+        from lrc_tools import core
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "config.yaml"
+            cfg.write_text("puller:\n  search_threads: 3\nvisualizer:\n  default_font: mini\n", encoding="utf-8")
+            with mock.patch.object(core, "CONFIG_DIR", Path(d)), mock.patch.object(core, "CONFIG_FILE", cfg):
+                core.update_config("puller", ai_transcribe=True, ai_device="cpu")
+            data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+        self.assertEqual(data["puller"], {"search_threads": 3, "ai_transcribe": True, "ai_device": "cpu"})
+        self.assertEqual(data["visualizer"]["default_font"], "mini")
+
+    def test_tui_fetch_never_downloads_model(self):
+        from lrc_tools import core
+
+        self.assertIn("--ai-no-download", core.fetch_cmd(core.AppState(music_dir=Path.home())))

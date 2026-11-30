@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - `lrc-fetch --ai`: songs with no lyrics online are transcribed with Whisper (faster-whisper) into a synced `.lrc`. Optional `ai` extra, `large-v3` model by default, `--ai-model` / `--ai-language` to change it, also configurable in `config.yaml` (`puller.ai_*`)
+- TUI screen *Letras con IA* (`i`): installs faster-whisper and downloads the model only after two confirmations, shows whether an NVIDIA GPU was found and asks before falling back to the CPU (not recommended)
 
 ### Fixed
 - Song downloads: fetch Deno/ffmpeg for spotdl when missing, fall back to plain YouTube, update spotdl + yt-dlp and retry once on `AudioProviderError`, and stop reporting "Descarga completada" when spotdl failed (it exits 0)

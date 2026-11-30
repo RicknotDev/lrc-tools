@@ -47,3 +47,35 @@ class TestDirectoryBrowser(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(core.textual_available(), "textual not installed")
+class TestAIScreen(unittest.IsolatedAsyncioTestCase):
+    async def test_enable_without_gpu_asks_for_cpu(self) -> None:
+        import tempfile
+        from unittest import mock
+
+        from lrc_tools import transcribe
+        from lrc_tools.tui.app import LrcToolsApp
+        from lrc_tools.tui.screens.ai import AIScreen
+        from lrc_tools.tui.widgets.confirm_dialog import ConfirmDialog
+
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(core, "CONFIG_DIR", Path(d)), \
+                mock.patch.object(core, "CONFIG_FILE", Path(d) / "config.yaml"), \
+                mock.patch.object(transcribe, "whisper_available", return_value=True), \
+                mock.patch.object(transcribe, "model_downloaded", return_value=True), \
+                mock.patch.object(transcribe, "has_nvidia_gpu", return_value=False):
+            app = LrcToolsApp()
+            async with app.run_test(size=(110, 40)) as pilot:
+                app.push_screen(AIScreen())
+                await pilot.pause(1)
+                await pilot.click("#ai-toggle")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, ConfirmDialog)
+                self.assertIn("CPU", app.screen.message)
+                await pilot.press("y")
+                await pilot.pause()
+            text = (Path(d) / "config.yaml").read_text(encoding="utf-8")
+        self.assertIn("ai_transcribe: true", text)
+        self.assertIn("ai_device: cpu", text)

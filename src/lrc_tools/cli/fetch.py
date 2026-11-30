@@ -27,7 +27,9 @@ from lrc_tools.puller import (
 from lrc_tools.transcribe import (
     DEFAULT_MODEL,
     INSTALL_HINT,
+    is_gpu_error,
     load_model,
+    model_downloaded,
     transcribe_to_lrc,
     whisper_available,
 )
@@ -72,6 +74,10 @@ def main():
     parser.add_argument("--ai-model", default=None,
                         help="Whisper model for --ai (default: large-v3; smaller ones such as medium are faster but much less accurate)")
     parser.add_argument("--ai-language", default=None, help="Language code for --ai, e.g. es or en (default: detect per song)")
+    parser.add_argument("--ai-device", choices=["auto", "cuda", "cpu"], default=None,
+                        help="Where --ai runs: auto (NVIDIA GPU if available), cuda or cpu (slow)")
+    parser.add_argument("--ai-no-download", action="store_true",
+                        help="Fail instead of downloading the Whisper model when it is not cached yet")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be downloaded without downloading")
 
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -99,6 +105,7 @@ def main():
     use_ai = args.ai or cfg.ai_transcribe
     ai_model = args.ai_model or cfg.ai_model or DEFAULT_MODEL
     ai_language = args.ai_language or cfg.ai_language or None
+    ai_device = args.ai_device or cfg.ai_device or "auto"
     if use_ai and not whisper_available():
         console.print("[yellow]--ai needs faster-whisper, which is not installed.[/] "
                       f"Install it with: [bold]{INSTALL_HINT}[/]")
@@ -131,7 +138,7 @@ def main():
     info.add_row("Mutagen:", "[green]yes[/]" if MUTAGEN_AVAILABLE else "[yellow]no[/]")
     info.add_row("Syncedlyrics:", "[green]yes[/]" if SYNCEDLYRICS_AVAILABLE else "[yellow]no[/]")
     if use_ai:
-        info.add_row("AI (Whisper):", f"[green]{ai_model}[/]" + (f" ({ai_language})" if ai_language else ""))
+        info.add_row("AI (Whisper):", f"[green]{ai_model}[/] on {ai_device}" + (f" ({ai_language})" if ai_language else ""))
     console.print(Panel(info, title="[bold]LRC PULLER[/]", border_style="cyan"))
 
     with console.status("[bold]Scanning for audio files...[/]"):
@@ -268,7 +275,7 @@ def main():
     if to_transcribe:
         no_vocals = _transcribe_missing(
             to_transcribe, audio_dir, output_dir, preserve_structure,
-            ai_model, ai_language, cfg.ai_device, tally, sources,
+            ai_model, ai_language, ai_device, not args.ai_no_download, tally, sources,
         )
 
     summary = Table.grid(padding=(0, 2))
@@ -294,31 +301,53 @@ def main():
 
 
 def _transcribe_missing(songs, audio_dir, output_dir, preserve_structure,
-                        model_name, language, device, tally, sources) -> int:
+                        model_name, language, device, allow_download, tally, sources) -> int:
     """Transcribe *songs* one by one (the model is too big to run in parallel).
 
     Updates *tally* / *sources* and returns how many songs had no audible lyrics.
     """
     console.print(f"\n[bold]AI transcription[/] of {len(songs)} songs with Whisper [bold]{model_name}[/]")
-    console.print("[dim]The first run downloads the model (large-v3 is about 3 GB). "
-                  "Without an NVIDIA GPU expect several minutes per song.[/]")
+    if device == "cpu":
+        console.print("[yellow]Running on the CPU (not recommended): expect several minutes per song.[/]")
+    if allow_download:
+        console.print("[dim]The first run downloads the model (large-v3 is about 3 GB).[/]")
+
+    def _load(dev):
+        with console.status(f"[bold]Loading Whisper {model_name} ({dev})...[/]"):
+            return load_model(model_name, dev, allow_download)
+
     try:
-        with console.status(f"[bold]Loading Whisper {model_name}...[/]"):
-            model = load_model(model_name, device)
+        model = _load(device)
     except Exception as e:
-        console.print(f"[red]Could not load Whisper model '{model_name}':[/] {e}")
+        if not allow_download and not model_downloaded(model_name):
+            console.print(f"[red]Whisper model '{model_name}' is not downloaded.[/] "
+                          "Download it from the TUI (Letras con IA) or run lrc-fetch --ai once without --ai-no-download.")
+        else:
+            console.print(f"[red]Could not load Whisper model '{model_name}':[/] {e}")
         tally["error"] = tally.get("error", 0) + len(songs)
         return 0
+
+    def _run(model, filepath, meta, label):
+        with console.status(f"[bold cyan]Transcribing[/] {label}"):
+            return transcribe_to_lrc(
+                model, filepath, meta.get("artist") or "", meta.get("title") or "",
+                language, model_name,
+            )
 
     no_vocals = 0
     for i, (filepath, meta) in enumerate(songs, 1):
         label = f"[{i}/{len(songs)}] {filepath.stem}"
         try:
-            with console.status(f"[bold cyan]Transcribing[/] {label}"):
-                content = transcribe_to_lrc(
-                    model, filepath, meta.get("artist") or "", meta.get("title") or "",
-                    language, model_name,
-                )
+            try:
+                content = _run(model, filepath, meta, label)
+            except Exception as e:
+                # CUDA libraries load lazily, so a broken GPU setup shows up here, not at load time.
+                if device == "cpu" or not is_gpu_error(e):
+                    raise
+                console.print(f"[yellow]The GPU could not be used ({e}). Switching to the CPU (much slower).[/]")
+                device = "cpu"
+                model = _load(device)
+                content = _run(model, filepath, meta, label)
         except KeyboardInterrupt:
             console.print("\n[yellow]AI transcription cancelled[/]")
             break

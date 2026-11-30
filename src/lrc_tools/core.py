@@ -513,6 +513,21 @@ def config_summary() -> dict[str, str]:
     }
 
 
+def update_config(section: str, **values) -> None:
+    """Set keys in one section of the user's config.yaml, keeping the rest of the file."""
+    import yaml
+
+    data = {}
+    if CONFIG_FILE.is_file():
+        with open(CONFIG_FILE, encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+    data.setdefault(section, {}).update(values)
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        f.write("# lrc-tools\n")
+        yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+
 def is_first_run() -> bool:
     return not STATE_FILE.is_file()
 
@@ -530,6 +545,8 @@ def fetch_cmd(state: AppState) -> list[str]:
         "--output-dir",
         str(state.lyrics_raw),
         *_config_args(state),
+        # The TUI downloads the Whisper model only after the user confirms it there.
+        "--ai-no-download",
         "-y",
     ]
 

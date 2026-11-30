@@ -163,6 +163,7 @@ The menu fits in 80×24 and the status panel shows the next step. Press `?` for 
 | `v` / `4` | Pick a song and open the visualizer (type to filter, `a` = follow the media player, `d` = delete a song's lyrics) |
 | `c` / `5` | Check lyrics: validate every `.lrc` and repair it (a `.bak` is kept) |
 | `r` | Quick mode: fetch + process |
+| `i` | AI lyrics: install Whisper, download the model and turn it on for songs with no lyrics online (see [below](#ai-lyrics-for-songs-that-arent-online-optional)) |
 | `1`, `6`–`9`, `0` | Setup wizard, download songs (spotdl), paths, dependencies, settings, delete all lyrics |
 | `q` | Quit |
 
@@ -187,12 +188,18 @@ lrc-fetch --audio-dir ~/Music --output-dir ~/lyrics/raw -y          # download
 | `--ai` | Transcribe songs not found online with Whisper (optional, see below) |
 | `--ai-model NAME` | Whisper model for `--ai` (default: `large-v3`) |
 | `--ai-language CODE` | Language of the songs, e.g. `es` or `en` (default: detected per song) |
+| `--ai-device auto\|cuda\|cpu` | Where Whisper runs (default: `auto`, the NVIDIA GPU if there is one) |
+| `--ai-no-download` | Fail instead of downloading the model if it isn't cached yet |
 
 Songs whose lyrics can't be found are listed as *not found*; network failures or LRCLIB rate limits are counted as *errors*.
 
 #### AI lyrics for songs that aren't online (optional)
 
-When a song isn't on LRCLIB or syncedlyrics, `lrc-fetch --ai` can listen to it with [Whisper](https://github.com/SYSTRAN/faster-whisper) and write a synced `.lrc` line by line. It is an optional extra because it is heavy:
+When a song isn't on LRCLIB or syncedlyrics, `lrc-fetch --ai` can listen to it with [Whisper](https://github.com/SYSTRAN/faster-whisper) and write a synced `.lrc` line by line. It is optional because it is heavy, and nothing is installed or downloaded until you ask for it.
+
+**From the TUI** (easiest): press `i` (*Letras con IA*). The screen shows whether Whisper is installed, whether the model is downloaded and whether an NVIDIA GPU was found. Pick the model and press *Instalar y descargar modelo*: it asks **twice** before installing faster-whisper (plus the CUDA libraries when there is a GPU) and downloading the model, then turns the AI on for *Descargar letras*. Without an NVIDIA GPU it warns that it will run on the CPU (not recommended); turning it on later asks again before using the CPU. The TUI's fetch never downloads a model by itself.
+
+**From the command line:**
 
 ```bash
 pip install "lrc-tools[fetch,ai] @ git+https://github.com/RicknotDev/lrc-tools.git"
@@ -200,11 +207,11 @@ lrc-fetch --audio-dir ~/Music --output-dir ~/lyrics/raw --ai --ai-language es
 ```
 
 - The default model is `large-v3`: smaller models mishear sung lyrics too often to be useful. The first run downloads it (about 3 GB) to the Hugging Face cache.
-- It uses an NVIDIA GPU when CUDA is available, otherwise the CPU. On a CPU expect several minutes per song; `--ai-model large-v3-turbo` is several times faster with a small accuracy cost, and `medium` is faster still but worse.
+- It uses an NVIDIA GPU when there is one, otherwise the CPU. For the GPU, install the CUDA libraries too (`pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*"`; the TUI does it for you). If the GPU fails, it says so and continues on the CPU. On a CPU expect several minutes per song; `--ai-model large-v3-turbo` is several times faster with a small accuracy cost, and `medium` is faster still but worse.
 - Set the language with `--ai-language` when you know it: detection on music sometimes picks the wrong one.
 - Works on Windows, macOS and Linux with no PyTorch or ffmpeg needed. Only songs that were *not found* are transcribed (not network errors), one at a time, after the normal downloads.
 - The result is a transcription, not the official lyrics: check it. Files are tagged `[by:lrc-tools whisper <model>]` so you can tell them apart. Instrumental songs with no audible vocals are skipped.
-- To use it from the TUI, set `ai_transcribe: true` (and optionally `ai_model`, `ai_language`) under `puller:` in `config.yaml`.
+- The TUI stores its choices under `puller:` in `config.yaml` (`ai_transcribe`, `ai_model`, `ai_device`); you can also add `ai_language` there.
 
 ### `lrc-processor`
 
