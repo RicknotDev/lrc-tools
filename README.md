@@ -119,7 +119,7 @@ curl -fsSL https://raw.githubusercontent.com/RicknotDev/lrc-tools/main/install.s
 iwr -useb https://raw.githubusercontent.com/RicknotDev/lrc-tools/main/install.ps1 | iex
 ```
 
-Windows needs [git](https://git-scm.com/download/win) for the one-liner (`winget install Git.Git`). The script uses the `py` launcher when available and adds the Python user `Scripts` folder to your PATH.
+Windows needs [git](https://git-scm.com/download/win) for the one-liner (`winget install Git.Git`). The script uses the `python` on your PATH (falling back to the `py` launcher) and adds that Python's user `Scripts` folder to your PATH.
 
 **From a clone** (editable install, handy for development):
 
