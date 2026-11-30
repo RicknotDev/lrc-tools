@@ -43,6 +43,13 @@ tui = [
 timing = [
   "librosa>=0.10",
 ]
+# AI transcription for songs with no lyrics online (lrc-fetch --ai). Heavy:
+# the default Whisper model (large-v3) is a ~3 GB download. Not part of "full".
+ai = [
+  "faster-whisper>=1.0",
+  # PyAV 19 removed an argument faster-whisper 1.2 still passes when decoding audio.
+  "av>=11,<19",
+]
 full = [
   "lrc-tools[fetch,tui,timing]",
 ]

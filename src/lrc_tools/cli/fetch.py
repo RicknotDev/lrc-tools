@@ -24,6 +24,15 @@ from lrc_tools.puller import (
     save_lyrics,
     search_song,
 )
+from lrc_tools.transcribe import (
+    DEFAULT_MODEL,
+    INSTALL_HINT,
+    is_gpu_error,
+    load_model,
+    model_downloaded,
+    transcribe_to_lrc,
+    whisper_available,
+)
 
 install_traceback(show_locals=False)
 
@@ -39,6 +48,9 @@ EPILOG = """
 
   [dim]# Overwrite existing .lrc files[/]
   lrc-fetch --audio-dir ~/Music --output-dir ./lyrics --overwrite -y
+
+  [dim]# Transcribe songs with no lyrics online using Whisper (needs the "ai" extra)[/]
+  lrc-fetch --audio-dir ~/Music --output-dir ./lyrics --ai --ai-language es
 """
 
 
@@ -57,6 +69,15 @@ def main():
     parser.add_argument("--plain-only", action="store_true", help="Prefer plain lyrics over synced")
     parser.add_argument("--config", type=Path, help="Path to config.yaml (default: the lrc-tools config.yaml, if it exists)")
     parser.add_argument("-y", "--yes", action="store_true", help="Download without confirmation prompt")
+    parser.add_argument("--ai", action="store_true",
+                        help='Transcribe songs not found online with Whisper (needs: pip install "lrc-tools[ai]")')
+    parser.add_argument("--ai-model", default=None,
+                        help="Whisper model for --ai (default: large-v3; smaller ones such as medium are faster but much less accurate)")
+    parser.add_argument("--ai-language", default=None, help="Language code for --ai, e.g. es or en (default: detect per song)")
+    parser.add_argument("--ai-device", choices=["auto", "cuda", "cpu"], default=None,
+                        help="Where --ai runs: auto (NVIDIA GPU if available), cuda or cpu (slow)")
+    parser.add_argument("--ai-no-download", action="store_true",
+                        help="Fail instead of downloading the Whisper model when it is not cached yet")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be downloaded without downloading")
 
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -81,6 +102,15 @@ def main():
     prefer_synced = cfg.prefer_synced and not args.plain_only
     preserve_structure = cfg.preserve_structure and not args.no_preserve_structure
     overwrite = args.overwrite or cfg.overwrite
+    use_ai = args.ai or cfg.ai_transcribe
+    ai_model = args.ai_model or cfg.ai_model or DEFAULT_MODEL
+    ai_language = args.ai_language or cfg.ai_language or None
+    ai_device = args.ai_device or cfg.ai_device or "auto"
+    if use_ai and not whisper_available():
+        console.print("[yellow]--ai needs faster-whisper, which is not installed.[/] "
+                      f"Install it with: [bold]{INSTALL_HINT}[/]")
+        console.print("[dim]Continuing without AI transcription.[/]")
+        use_ai = False
 
     def prompt_threads(label, value, default_val):
         if value is not None:
@@ -107,6 +137,8 @@ def main():
     info.add_row("Struct mirror:", "[green]yes[/]" if preserve_structure else "[dim]no[/]")
     info.add_row("Mutagen:", "[green]yes[/]" if MUTAGEN_AVAILABLE else "[yellow]no[/]")
     info.add_row("Syncedlyrics:", "[green]yes[/]" if SYNCEDLYRICS_AVAILABLE else "[yellow]no[/]")
+    if use_ai:
+        info.add_row("AI (Whisper):", f"[green]{ai_model}[/] on {ai_device}" + (f" ({ai_language})" if ai_language else ""))
     console.print(Panel(info, title="[bold]LRC PULLER[/]", border_style="cyan"))
 
     with console.status("[bold]Scanning for audio files...[/]"):
@@ -143,7 +175,7 @@ def main():
     console.print(sample)
 
     found_results = []
-    not_found = 0
+    missing = []
     errors = 0
 
     search_progress = Progress(
@@ -169,17 +201,18 @@ def main():
                 elif result["status"] == "error":
                     errors += 1
                 else:
-                    not_found += 1
+                    missing.append(result["song"])
                 search_progress.update(task, advance=1,
                                        description=f"[cyan]Searching... found {len(found_results)}, errors {errors}")
 
     console.print(f"\nFound lyrics for [bold]{len(found_results)}/{len(songs)}[/] songs")
-    if not_found:
-        console.print(f"  [yellow]Not found: {not_found}[/]")
+    if missing:
+        console.print(f"  [yellow]Not found: {len(missing)}[/]" + (" [dim](will be transcribed with AI)[/]" if use_ai else ""))
     if errors:
         console.print(f"  [red]Errors: {errors}[/] [dim](network problems or LRCLIB rate limit; try fewer --search-threads)[/]")
 
-    if not found_results:
+    to_transcribe = missing if use_ai else []
+    if not found_results and not to_transcribe:
         console.print("[yellow]Nothing to download.[/]")
         return 0
 
@@ -188,13 +221,20 @@ def main():
         for r in found_results:
             filepath, _ = r["song"]
             console.print(f"  {filepath.stem}")
+        if to_transcribe:
+            console.print(f"\n[bold]Dry run:[/] would transcribe [bold]{len(to_transcribe)}[/] songs with Whisper {ai_model}")
+            for filepath, _ in to_transcribe:
+                console.print(f"  {filepath.stem}")
         return 0
 
     if args.yes:
         confirm = True
     else:
         try:
-            confirm = Confirm.ask(f"\nDownload [bold]{len(found_results)}[/] lyrics files?")
+            question = f"\nDownload [bold]{len(found_results)}[/] lyrics files"
+            if to_transcribe:
+                question += f" and transcribe [bold]{len(to_transcribe)}[/] songs with AI"
+            confirm = Confirm.ask(question + "?")
         except KeyboardInterrupt:
             console.print("\n[yellow]Cancelled[/]")
             return 0
@@ -203,7 +243,7 @@ def main():
             return 0
 
     tally = {"success": 0, "error": 0}
-    sources = {"lrclib": 0, "syncedlyrics": 0}
+    sources = {"lrclib": 0, "syncedlyrics": 0, "whisper": 0}
 
     def _save_result(search_result):
         filepath, _ = search_result["song"]
@@ -218,17 +258,25 @@ def main():
         console=console,
     )
 
-    with save_progress:
-        stask = save_progress.add_task("[green]Saving lyrics...", total=len(found_results))
-        with ThreadPoolExecutor(max_workers=download_threads) as executor:
-            futures = {executor.submit(_save_result, r): r for r in found_results}
-            for future in as_completed(futures):
-                result = future.result()
-                status = result["status"]
-                tally[status] = tally.get(status, 0) + 1
-                if status == "success":
-                    sources[result["source"]] = sources.get(result["source"], 0) + 1
-                save_progress.update(stask, advance=1)
+    if found_results:
+        with save_progress:
+            stask = save_progress.add_task("[green]Saving lyrics...", total=len(found_results))
+            with ThreadPoolExecutor(max_workers=download_threads) as executor:
+                futures = {executor.submit(_save_result, r): r for r in found_results}
+                for future in as_completed(futures):
+                    result = future.result()
+                    status = result["status"]
+                    tally[status] = tally.get(status, 0) + 1
+                    if status == "success":
+                        sources[result["source"]] = sources.get(result["source"], 0) + 1
+                    save_progress.update(stask, advance=1)
+
+    no_vocals = 0
+    if to_transcribe:
+        no_vocals = _transcribe_missing(
+            to_transcribe, audio_dir, output_dir, preserve_structure,
+            ai_model, ai_language, ai_device, not args.ai_no_download, tally, sources,
+        )
 
     summary = Table.grid(padding=(0, 2))
     summary.add_column(style="bold green")
@@ -238,6 +286,10 @@ def main():
         summary.add_row("  lrclib:", str(sources["lrclib"]))
     if sources.get("syncedlyrics"):
         summary.add_row("  syncedlyrics:", str(sources["syncedlyrics"]))
+    if sources.get("whisper"):
+        summary.add_row("  AI (Whisper):", str(sources["whisper"]))
+    if no_vocals:
+        summary.add_row("[yellow]No vocals heard:[/]", str(no_vocals))
     if tally.get("error"):
         summary.add_row("[red]Errors:[/]", str(tally["error"]))
     summary.add_row("Output:", str(output_dir))
@@ -246,6 +298,75 @@ def main():
     console.print(Panel(summary, title="[bold]Done![/]", border_style="green"))
 
     return 0
+
+
+def _transcribe_missing(songs, audio_dir, output_dir, preserve_structure,
+                        model_name, language, device, allow_download, tally, sources) -> int:
+    """Transcribe *songs* one by one (the model is too big to run in parallel).
+
+    Updates *tally* / *sources* and returns how many songs had no audible lyrics.
+    """
+    console.print(f"\n[bold]AI transcription[/] of {len(songs)} songs with Whisper [bold]{model_name}[/]")
+    if device == "cpu":
+        console.print("[yellow]Running on the CPU (not recommended): expect several minutes per song.[/]")
+    if allow_download:
+        console.print("[dim]The first run downloads the model (large-v3 is about 3 GB).[/]")
+
+    def _load(dev):
+        with console.status(f"[bold]Loading Whisper {model_name} ({dev})...[/]"):
+            return load_model(model_name, dev, allow_download)
+
+    try:
+        model = _load(device)
+    except Exception as e:
+        if not allow_download and not model_downloaded(model_name):
+            console.print(f"[red]Whisper model '{model_name}' is not downloaded.[/] "
+                          "Download it from the TUI (Letras con IA) or run lrc-fetch --ai once without --ai-no-download.")
+        else:
+            console.print(f"[red]Could not load Whisper model '{model_name}':[/] {e}")
+        tally["error"] = tally.get("error", 0) + len(songs)
+        return 0
+
+    def _run(model, filepath, meta, label):
+        with console.status(f"[bold cyan]Transcribing[/] {label}"):
+            return transcribe_to_lrc(
+                model, filepath, meta.get("artist") or "", meta.get("title") or "",
+                language, model_name,
+            )
+
+    no_vocals = 0
+    for i, (filepath, meta) in enumerate(songs, 1):
+        label = f"[{i}/{len(songs)}] {filepath.stem}"
+        try:
+            try:
+                content = _run(model, filepath, meta, label)
+            except Exception as e:
+                # CUDA libraries load lazily, so a broken GPU setup shows up here, not at load time.
+                if device == "cpu" or not is_gpu_error(e):
+                    raise
+                console.print(f"[yellow]The GPU could not be used ({e}). Switching to the CPU (much slower).[/]")
+                device = "cpu"
+                model = _load(device)
+                content = _run(model, filepath, meta, label)
+        except KeyboardInterrupt:
+            console.print("\n[yellow]AI transcription cancelled[/]")
+            break
+        except Exception as e:
+            console.print(f"  [red]✗[/] {label}: {e}")
+            tally["error"] = tally.get("error", 0) + 1
+            continue
+        if not content:
+            console.print(f"  [yellow]–[/] {label}: no lyrics heard")
+            no_vocals += 1
+            continue
+        out_path = resolve_output_path(filepath, audio_dir, output_dir, preserve_structure)
+        if save_lyrics(content, out_path):
+            console.print(f"  [green]✓[/] {label}")
+            tally["success"] += 1
+            sources["whisper"] += 1
+        else:
+            tally["error"] = tally.get("error", 0) + 1
+    return no_vocals
 
 
 if __name__ == "__main__":

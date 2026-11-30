@@ -19,6 +19,7 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
         ("r", "Modo rápido: descargar + procesar"),
         ("c", "Revisar y reparar letras"),
         ("d", "Descargar canciones (spotdl)"),
+        ("i", "Letras con IA (Whisper, opcional)"),
         ("l", "Mostrar u ocultar el log"),
         ("R", "Actualizar el panel de estado"),
         ("q", "Salir"),

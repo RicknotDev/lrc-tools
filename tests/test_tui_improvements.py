@@ -137,7 +137,7 @@ class TestTuiScreens(unittest.IsolatedAsyncioTestCase):
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
             menu = pilot.app.screen.query_one("#menu", ListView)
-            self.assertEqual(len(menu.children), 11)
+            self.assertEqual(len(menu.children), 12)
             # Every item is visible without scrolling.
             self.assertEqual(menu.max_scroll_y, 0)
 
