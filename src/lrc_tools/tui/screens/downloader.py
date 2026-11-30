@@ -89,19 +89,33 @@ class DownloaderScreen(Screen):
 
         log.write(f"[bold]Descargando en[/] {destination}")
         ok = await self._stream_cmd(log, [cmd]) and not core.spotdl_output_failed(self._output)
-        if not ok:
+        if not ok and not core.youtube_blocked(self._output):
             log.write("\n[yellow]Falló la descarga — actualizando spotdl y yt-dlp y reintentando…[/]")
             if await self._stream_cmd(log, core.spotdl_upgrade_cmds()):
                 ok = await self._stream_cmd(log, [cmd]) and not core.spotdl_output_failed(self._output)
         if ok:
             log.write("\n[green]\u2713 Descarga completada[/]")
             self.app.notify("Canción descargada en ~/Music")
+        elif core.youtube_blocked(self._output):
+            log.write("\n[red]\u2717 YouTube bloqueó la descarga (pide confirmar que no sos un bot)[/]")
+            if core.YOUTUBE_COOKIES.is_file():
+                log.write(Text("Las cookies de YouTube que hay vencieron o no sirven: exportalas de nuevo "
+                               f"a {core.YOUTUBE_COOKIES}"))
+            else:
+                log.write(Text(
+                    "Solución: abrí YouTube en tu navegador con tu cuenta, exportá las cookies con una "
+                    "extensión como \"Get cookies.txt LOCALLY\" y guardalas en "
+                    f"{core.YOUTUBE_COOKIES} — lrc-tools las usa solo. "
+                    "Si no, probá más tarde o con otra red/VPN."
+                ))
+            self.app.notify("YouTube bloqueó la descarga — mirá el log", severity="error")
         else:
             log.write("\n[red]\u2717 La descarga falló[/]")
-            log.write(
-                "[dim]Si sigue fallando: YouTube puede estar bloqueando tu conexión. "
-                "Probá más tarde, con otra red/VPN, o pasale cookies a spotdl con --cookie-file.[/]"
-            )
+            log.write(Text(
+                "Si sigue fallando: YouTube puede estar bloqueando tu conexión. "
+                "Probá más tarde, con otra red/VPN, o guardá tus cookies de YouTube en "
+                f"{core.YOUTUBE_COOKIES}.", style="dim",
+            ))
             self.app.notify("La descarga falló", severity="error")
 
     def _spotdl_install_cmds(self) -> list[list[str]]:

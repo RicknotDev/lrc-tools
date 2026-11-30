@@ -109,7 +109,7 @@ spotdl uses yt-dlp to get the audio from YouTube. This error usually means:
 
 - **Deno is missing.** yt-dlp needs a JavaScript runtime for YouTube. Run `spotdl --download-deno` (the TUI does it for you).
 - **spotdl / yt-dlp are outdated.** YouTube changes often. Update with `pipx runpip spotdl install -U spotdl yt-dlp` (or `python -m pip install -U spotdl yt-dlp`). The TUI updates and retries once on failure.
-- **YouTube is blocking you.** Try later, another network or VPN, or pass cookies with `spotdl --cookie-file cookies.txt`.
+- **YouTube is blocking you** (`Sign in to confirm you're not a bot`, `HTTP Error 429`). This is the most common case and updating doesn't help. Open YouTube in your browser while logged in, export the cookies in Netscape format (for example with the "Get cookies.txt LOCALLY" extension) and save them as `cookies.txt` in the lrc-tools config folder (`%APPDATA%\lrc-tools\cookies.txt` on Windows, `~/.config/lrc-tools/cookies.txt` on Linux, `~/Library/Preferences/lrc-tools/cookies.txt` on macOS). The TUI passes it to spotdl with `--cookie-file`. Otherwise try later or from another network/VPN.
 
 The TUI also falls back from YouTube Music to plain YouTube (`--audio youtube-music youtube`).
 

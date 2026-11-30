@@ -38,6 +38,8 @@ DATA_DIR = _XDG_DATA / "lrc-tools"
 LYRICS_RAW = DATA_DIR / "lyrics" / "raw"
 LYRICS_PROCESSED = DATA_DIR / "lyrics" / "processed"
 CONFIG_FILE = CONFIG_DIR / "config.yaml"
+# YouTube cookies (Netscape cookies.txt) passed to spotdl when present.
+YOUTUBE_COOKIES = CONFIG_DIR / "cookies.txt"
 STATE_FILE = CONFIG_DIR / ".setup_done"
 BIN_DIR = Path.home() / ".local" / "bin"
 
@@ -392,8 +394,13 @@ def spotdl_cmd(url: str) -> list[str]:
         raise ValueError("Ingresá un link válido para descargar")
     target = download_music_dir()
     # Fall back to plain YouTube when YouTube Music fails or blocks the request.
-    return [find_command("spotdl"), "download", clean_url, "--output", str(target),
-            "--audio", "youtube-music", "youtube"]
+    cmd = [find_command("spotdl"), "download", clean_url, "--output", str(target)]
+    # YouTube often answers "Sign in to confirm you're not a bot"; cookies of a logged-in
+    # browser session get around it.
+    if YOUTUBE_COOKIES.is_file():
+        cmd += ["--cookie-file", str(YOUTUBE_COOKIES)]
+    # Fall back to plain YouTube when YouTube Music fails or blocks the request.
+    return cmd + ["--audio", "youtube-music", "youtube"]
 
 
 def _spotdl_local_binary(name: str) -> bool:
@@ -427,6 +434,14 @@ SPOTDL_ERROR_MARKERS = ("AudioProviderError", "LookupError", "DownloaderError",
 
 def spotdl_output_failed(lines: list[str]) -> bool:
     return any(marker in line for line in lines for marker in SPOTDL_ERROR_MARKERS)
+
+
+_YOUTUBE_BLOCK_MARKERS = ("not a bot", "HTTP Error 429", "--cookies-from-browser")
+
+
+def youtube_blocked(lines: list[str]) -> bool:
+    """YouTube rejected the request (bot check / rate limit); updating won't help, cookies will."""
+    return any(marker in line for line in lines for marker in _YOUTUBE_BLOCK_MARKERS)
 
 
 def music_dir_candidates() -> list[Path]:
